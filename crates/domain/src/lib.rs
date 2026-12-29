@@ -65,3 +65,46 @@ mod tests {
         assert_eq!(transition("paused", "pause"), None);
     }
 }
+
+pub fn default_presets() -> Vec<lumina_contracts::FocusPreset> {
+    vec![lumina_contracts::FocusPreset {
+        name: "Classic".into(),
+        work_seconds: 25 * 60,
+        short_seconds: 5 * 60,
+        long_seconds: 15 * 60,
+        interval: 4,
+    }]
+}
+
+pub fn valid_settings(settings: &lumina_contracts::FocusSettings) -> bool {
+    usize::try_from(settings.selected)
+        .ok()
+        .and_then(|i| settings.presets.get(i))
+        .is_some()
+        && settings.presets.iter().all(|p| {
+            !p.name.trim().is_empty()
+                && p.interval > 0
+                && [p.work_seconds, p.short_seconds, p.long_seconds]
+                    .into_iter()
+                    .all(|s| (1..=14400).contains(&s))
+        })
+}
+
+#[cfg(test)]
+mod preset_tests {
+    use super::*;
+    #[test]
+    fn reject_invalid_durations_and_selection() {
+        let mut s = lumina_contracts::FocusSettings {
+            presets: default_presets(),
+            selected: 0,
+            version: 1,
+        };
+        assert!(valid_settings(&s));
+        s.selected = -1;
+        assert!(!valid_settings(&s));
+        s.selected = 0;
+        s.presets[0].short_seconds = 14401;
+        assert!(!valid_settings(&s));
+    }
+}
