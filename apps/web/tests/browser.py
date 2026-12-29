@@ -1,6 +1,5 @@
 """Run after trunk build --release with Playwright Chromium installed."""
 
-import json
 import os
 from datetime import datetime, timezone, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -99,6 +98,9 @@ signed = False
 conflict = False
 offline = False
 calls = []
+comments = []
+starts = []
+fail_start = False
 
 
 def api(route):
@@ -147,6 +149,23 @@ def api(route):
             t["completed"] = v["completed"]
             t["version"] += 1
         return reply(dict(ok=True))
+    if path == "/me/email":
+        assert set(v) == {"email", "password"}
+        assert v["email"] == "new@lumina.test"
+        if v["password"] != "test-only":
+            return reply(
+                dict(code="incorrect_password", message="Incorrect current password."),
+                422,
+            )
+        return reply(dict(ok=True))
+    if path == "/me/delete":
+        return reply(
+            dict(
+                code="owner_transfer_required",
+                message="Transfer ownership of your shared projects first.",
+            ),
+            409,
+        )
     if path == "/me/devices":
         return reply(
             dict(
@@ -161,6 +180,17 @@ def api(route):
                 ]
             )
         )
+    if path.endswith("/comments"):
+        if verb == "POST":
+            comment = dict(
+                id="note",
+                author=projects[0]["members"][0],
+                body=v["body"],
+                created_at=now().isoformat(),
+            )
+            comments.append(comment)
+            return reply(comment)
+        return reply(dict(items=comments))
     if path == "/tasks":
         if verb == "POST":
             t = dict(v, id=str(len(tasks)), created_by="me", version=1)
@@ -176,10 +206,18 @@ def api(route):
         return reply(t)
     if path == "/focus/history":
         return reply(dict(items=[]))
+    if path == "/focus/settings":
+        assert v["version"] == focus["settings"]["version"]
+        focus["settings"] = v
+        focus["settings"]["version"] += 1
+        return reply(focus)
     if path.startswith("/focus"):
         focus["server_time"] = now().isoformat()
         if verb == "POST":
             if path == "/focus":
+                starts.append(v["request_id"])
+                if fail_start:
+                    return route.abort("internetdisconnected")
                 focus["session"] = dict(
                     id="session",
                     task_id=v.get("task_id"),
@@ -248,6 +286,9 @@ with sync_playwright() as pw:
         screenshot("login-" + theme)
     p.set_viewport_size({"width": 375, "height": 812})
     screenshot("login-narrow")
+    p.reload()
+    expect(p.locator("#auth-theme")).to_have_value("dark")
+    expect(p.locator("html")).to_have_attribute("data-theme", "dark")
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     p.set_viewport_size({"width": 1280, "height": 840})
     p.emulate_media(color_scheme="light")
@@ -298,9 +339,14 @@ with sync_playwright() as pw:
     p.locator("dialog input").first.check()
     click("dialog .primary")
     expect(p.locator(".done")).to_have_count(4)
+    fail_start = True
+    click("[data-do=start]")
+    expect(p.locator("#status")).to_contain_text("Connection unavailable")
+    fail_start = False
     click("[data-do=start]")
     expect(p.locator("[data-do=pause]")).to_be_visible()
     expect(p.locator("lumina-timer")).not_to_have_text("25:00", timeout=3000)
+    assert starts[0] == starts[1]
     click("[data-do=pause]")
     click("[data-do=resume]")
     click("[data-do=cancel]")
@@ -308,6 +354,21 @@ with sync_playwright() as pw:
     expect(p.locator('[data-do=mood][data-id="7"]')).to_have_attribute(
         "aria-pressed", "true"
     )
+    click("[data-do=focus-setup]")
+    p.locator("dialog [name=task]").select_option(index=1)
+    p.locator("dialog [name=kind]").select_option("short_break")
+    click("dialog .primary")
+    expect(p.locator(".linked")).to_be_visible()
+    assert focus["session"]["kind"] == "short_break"
+    click("[data-do=skip]")
+    expect(p.locator("[data-do=start]")).to_be_visible()
+    click("[data-nav=Focus]")
+    click("[data-do=presets]")
+    p.locator("dialog [name=selected]").select_option(index=1)
+    p.locator("dialog [name=name]").fill("Writing")
+    p.locator("dialog [name=work_seconds]").fill("40")
+    click("dialog .primary")
+    expect(p.locator("lumina-timer")).to_have_text("40:00")
     click("[data-nav=Journal]")
     click("[data-do=new-entry]")
     p.locator("[name=body]").fill("A **quiet** morning. <script>alert(1)</script>")
@@ -315,6 +376,12 @@ with sync_playwright() as pw:
     click("dialog .primary")
     expect(p.locator(".markdown strong")).to_have_text("quiet")
     assert not p.locator(".markdown script").count()
+    click("[data-do=entry]")
+    p.locator("dialog [name=tags]").fill("morning, private")
+    p.locator("dialog [name=body]").fill("An updated note")
+    click("dialog .primary")
+    expect(p.locator(".markdown")).to_contain_text("An updated note")
+    assert len(entries) == 1 and entries[0]["tags"] == ["morning", "private"]
     click("[data-nav=Insights]")
     expect(p.get_by_text("Last 30 days")).to_be_visible()
     click("[data-do=new-project]")
@@ -322,6 +389,31 @@ with sync_playwright() as pw:
     click("dialog .primary")
     expect(p.locator(".page-head h1")).to_have_text("The new team")
     expect(p.locator(".empty")).to_be_visible()
+    p.keyboard.press("c")
+    p.locator("dialog [name=title]").fill("Shared task")
+    click("dialog summary")
+    expect(p.locator("dialog [name=project_id]")).to_have_value("new")
+    p.locator("dialog [name=assignee_id]").select_option("me")
+    p.locator("dialog [name=labels]").fill("review,team")
+    p.locator("dialog [name=recurrence]").select_option("weekly")
+    p.locator("dialog [name=priority]").select_option("2")
+    click("dialog .primary")
+    expect(p.locator(".task")).to_have_count(1)
+    assert tasks[-1]["project_id"] == "new" and tasks[-1]["assignee_id"] == "me"
+    assert tasks[-1]["recurrence"] == "weekly" and tasks[-1]["priority"] == 2
+    click(".task-body")
+    p.get_by_text("Comments", exact=True).click()
+    p.locator("dialog [name=body]").fill("Please review")
+    click("dialog .primary")
+    expect(p.locator("dialog")).to_contain_text("Please review")
+    p.keyboard.press("Escape")
+    click(".task-body")
+    p.get_by_text("Add subtask", exact=True).click()
+    p.locator("dialog [name=title]").fill("Check links")
+    click("dialog .primary")
+    expect(p.locator(".task")).to_have_count(2)
+    assert tasks[-1]["parent_id"] == tasks[-2]["id"]
+    assert tasks[-1]["project_id"] == "new"
     click(".profile")
     p.locator("dialog").get_by_text("Preferences", exact=True).click()
     p.locator("dialog [name=theme]").select_option("light")
@@ -332,6 +424,33 @@ with sync_playwright() as pw:
     p.get_by_text("Security & devices", exact=True).click()
     p.get_by_text("Signed-in devices", exact=True).click()
     expect(p.get_by_text("This device")).to_be_visible()
+    p.keyboard.press("Escape")
+    click(".profile")
+    p.keyboard.press("Escape")
+    p.locator("#quick-add input").fill("Unsent team task")
+    click(".profile")
+    p.get_by_text("Security & devices", exact=True).click()
+    p.get_by_text("Change email", exact=True).click()
+    p.locator("dialog [name=email]").fill("new@lumina.test")
+    p.locator("dialog [name=password]").fill("bad-test-value")
+    click("dialog .primary")
+    expect(p.locator(".error")).to_have_text("Incorrect current password.")
+    expect(p.locator("#quick-add input")).to_have_value("Unsent team task")
+    assert signed and p.evaluate(
+        "Object.keys(localStorage).some(k=>k.startsWith('lumina.draft.'))"
+    )
+    p.locator("dialog [name=password]").fill("test-only")
+    click("dialog .primary")
+    expect(p.locator("dialog h2")).to_have_text("Verify email")
+    p.keyboard.press("Escape")
+    click(".profile")
+    p.get_by_text("Delete account", exact=True).click()
+    p.locator("dialog [name=password]").fill("test-only")
+    click("dialog .primary")
+    expect(p.locator(".error")).to_have_text(
+        "Transfer ownership of your shared projects first."
+    )
+    assert signed and not p.locator(".reload").count()
     p.keyboard.press("Escape")
     click(".profile")
     p.get_by_text("Sign out", exact=True).click()
@@ -352,6 +471,23 @@ with sync_playwright() as pw:
     p.locator("input[name=token]").fill("qa-verify")
     click(".auth-submit")
     expect(p.locator("form[data-mode=login]")).to_be_visible()
+    p.goto(f"http://127.0.0.1:{server.server_port}/")
+    profile["onboarded"] = False
+    signin()
+    expect(p.locator("dialog h2")).to_have_text("Make Lumina yours")
+    p.locator("dialog [name=theme]").select_option("light")
+    click("dialog .primary")
+    expect(p.locator("dialog")).to_have_count(0)
+    assert profile["onboarded"] and profile["theme"] == "light"
+    p.locator("#quick-add input").fill("Private unsent draft")
+    p.reload()
+    expect(p.locator("#quick-add input")).to_have_value("Private unsent draft")
+    signed = False
+    p.evaluate("window.dispatchEvent(new Event('online'))")
+    p.locator("#auth-form").wait_for()
+    assert p.evaluate(
+        "Object.keys(localStorage).every(k=>!k.startsWith('lumina.draft.'))"
+    )
     assert not errors, errors
     print("Browser interactions passed", len(calls), "requests")
     browser.close()

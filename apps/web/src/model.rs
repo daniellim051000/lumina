@@ -1,26 +1,18 @@
 use lumina_contracts::{DaySummary, Entry, Focus, FocusSession, Profile, Project, Task};
-use serde::Deserialize;
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub struct Snapshot {
     pub profile: Option<Profile>,
-    #[serde(default)]
     pub tasks: Vec<Task>,
-    #[serde(default)]
     pub projects: Vec<Project>,
+    pub invites_left: i32,
     pub focus: Option<Focus>,
-    #[serde(default)]
     pub days: Vec<DaySummary>,
-    #[serde(default)]
     pub entries: Vec<Entry>,
-    #[serde(default)]
     pub history: Vec<FocusSession>,
-    #[serde(default)]
     pub today: String,
-    #[serde(default)]
     pub date_label: String,
-    #[serde(default)]
     pub ready: bool,
 }
 
