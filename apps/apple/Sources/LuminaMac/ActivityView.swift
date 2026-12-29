@@ -37,43 +37,6 @@ struct ActivityView: View {
                     }
                     Divider()
                 }
-            case "Journal":
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                    TextField("Search entries and tags", text: $s.search).textFieldStyle(.plain)
-                    Spacer()
-                    Button("New entry") { s.panel = .journal(nil) }.buttonStyle(Primary())
-                }
-                MoodPicker().frame(maxWidth: 400)
-                let entries = s.entries.filter {
-                    s.search.isEmpty
-                        || ([$0.body] + $0.tags).joined(separator: " ").localizedCaseInsensitiveContains(s.search)
-                }
-                if entries.isEmpty {
-                    Text(s.entries.isEmpty ? "Your journal is ready for its first entry." : "No matching entries.")
-                        .font(.system(size: 22, design: .serif))
-                }
-                ForEach(entries) { e in
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Kicker(
-                                instant(e.created_at)?.formatted(
-                                    Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: s.zone))
-                                    ?? "Entry")
-                            Spacer()
-                            Button("Edit") { s.panel = .journal(e) }
-                        }
-                        Text(
-                            (try? AttributedString(
-                                markdown: e.body,
-                                options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                                ?? AttributedString(e.body)
-                        ).font(.system(size: 18, design: .serif)).textSelection(.enabled)
-                        Text(e.tags.map { "#" + $0 }.joined(separator: "   ")).foregroundStyle(
-                            Color.tone("accent"))
-                        Divider()
-                    }
-                }
             default:
                 HStack {
                     Kicker("Last 30 days")

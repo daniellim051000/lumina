@@ -9,6 +9,13 @@
 /* Begin PBXBuildFile section */
 		152E3CF82A290DAC466DE2A9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 317DDBA659086F9059B6DD12 /* Assets.xcassets */; };
 		32BA50CE0E730A99E9C6E0D7 /* Editors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B72FB9C43B4D19940EB1339 /* Editors.swift */; };
+		4750B813A88F485FB2C09C8F /* JournalMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5462B72E26745F4B8EE7793 /* JournalMedia.swift */; };
+		E32DEB2583F14C03854E80F1 /* JournalPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE49C179E8D64506975501E9 /* JournalPalette.swift */; };
+		4A7E1FD529554716BAB0F5A2 /* JournalText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D1C6A73B82E4B6EB6086E50 /* JournalText.swift */; };
+		B12AAA788ED04565951E739E /* JournalCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1407925400D43C3B364B262 /* JournalCanvas.swift */; };
+		2C97E0CD451C46C79B445020 /* JournalWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED7C35DB1C594A6CBAD62EB5 /* JournalWorkspace.swift */; };
+		CC721F088F37406BA098BBA4 /* JournalBlocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753E0D1C9BB84F5E880F7BCD /* JournalBlocks.swift */; };
+		9EFC973363234F4882A4976F /* JournalBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1BDFB4F48C54FC2ACAEF913 /* JournalBook.swift */; };
 		491CDA167EC5C18CA9B4D640 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C8C0D3C0E318F5B82FD0AB /* AccountView.swift */; };
 		53BFFF5786D88872E6DB811C /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9075BDD96F5B51C93B118A6B /* Store.swift */; };
 		58721883833339A0BA7896D4 /* LuminaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C35F5BAAF4FFB23DBAD2D2C /* LuminaApp.swift */; };
@@ -32,6 +39,13 @@
 		5079D2BDF5EB653AC5B1B757 /* lumina.svg */ = {isa = PBXFileReference; includeInIndex = 1; name = lumina.svg; path = Sources/LuminaMac/Resources/lumina.svg; sourceTree = "<group>"; };
 		507A4250566C46503439B0CA /* LoginView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LoginView.swift; path = Sources/LuminaMac/LoginView.swift; sourceTree = "<group>"; };
 		6B72FB9C43B4D19940EB1339 /* Editors.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Editors.swift; path = Sources/LuminaMac/Editors.swift; sourceTree = "<group>"; };
+		F5462B72E26745F4B8EE7793 /* JournalMedia.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalMedia.swift; path = Sources/LuminaMac/JournalMedia.swift; sourceTree = "<group>"; };
+		DE49C179E8D64506975501E9 /* JournalPalette.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalPalette.swift; path = Sources/LuminaMac/JournalPalette.swift; sourceTree = "<group>"; };
+		2D1C6A73B82E4B6EB6086E50 /* JournalText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalText.swift; path = Sources/LuminaMac/JournalText.swift; sourceTree = "<group>"; };
+		D1407925400D43C3B364B262 /* JournalCanvas.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalCanvas.swift; path = Sources/LuminaMac/JournalCanvas.swift; sourceTree = "<group>"; };
+		ED7C35DB1C594A6CBAD62EB5 /* JournalWorkspace.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalWorkspace.swift; path = Sources/LuminaMac/JournalWorkspace.swift; sourceTree = "<group>"; };
+		753E0D1C9BB84F5E880F7BCD /* JournalBlocks.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalBlocks.swift; path = Sources/LuminaMac/JournalBlocks.swift; sourceTree = "<group>"; };
+		E1BDFB4F48C54FC2ACAEF913 /* JournalBook.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalBook.swift; path = Sources/LuminaMac/JournalBook.swift; sourceTree = "<group>"; };
 		73C8C0D3C0E318F5B82FD0AB /* AccountView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AccountView.swift; path = Sources/LuminaMac/AccountView.swift; sourceTree = "<group>"; };
 		9075BDD96F5B51C93B118A6B /* Store.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Store.swift; path = Sources/LuminaMac/Store.swift; sourceTree = "<group>"; };
 		9E9897A010544FA0CF765A3D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -72,6 +86,13 @@
 				B839AD22E2E9E3C22028B8AD /* ActivityView.swift */,
 				21BF67D6DF99587904608B36 /* Design.swift */,
 				6B72FB9C43B4D19940EB1339 /* Editors.swift */,
+				F5462B72E26745F4B8EE7793 /* JournalMedia.swift */,
+				DE49C179E8D64506975501E9 /* JournalPalette.swift */,
+				2D1C6A73B82E4B6EB6086E50 /* JournalText.swift */,
+				D1407925400D43C3B364B262 /* JournalCanvas.swift */,
+				ED7C35DB1C594A6CBAD62EB5 /* JournalWorkspace.swift */,
+				753E0D1C9BB84F5E880F7BCD /* JournalBlocks.swift */,
+				E1BDFB4F48C54FC2ACAEF913 /* JournalBook.swift */,
 				507A4250566C46503439B0CA /* LoginView.swift */,
 				0C35F5BAAF4FFB23DBAD2D2C /* LuminaApp.swift */,
 				05B50B43A69D6D941A3D4C40 /* PlannerView.swift */,
@@ -208,6 +229,13 @@
 				E5965388EB8E3F679C3E26E4 /* ActivityView.swift in Sources */,
 				C4E8CE91C9D5B648A469E669 /* Design.swift in Sources */,
 				32BA50CE0E730A99E9C6E0D7 /* Editors.swift in Sources */,
+				4750B813A88F485FB2C09C8F /* JournalMedia.swift in Sources */,
+				E32DEB2583F14C03854E80F1 /* JournalPalette.swift in Sources */,
+				4A7E1FD529554716BAB0F5A2 /* JournalText.swift in Sources */,
+				B12AAA788ED04565951E739E /* JournalCanvas.swift in Sources */,
+				2C97E0CD451C46C79B445020 /* JournalWorkspace.swift in Sources */,
+				CC721F088F37406BA098BBA4 /* JournalBlocks.swift in Sources */,
+				9EFC973363234F4882A4976F /* JournalBook.swift in Sources */,
 				A4435FB2F937B493A52AF152 /* LoginView.swift in Sources */,
 				58721883833339A0BA7896D4 /* LuminaApp.swift in Sources */,
 				AE6C3269CF824ED4E78E799F /* PlannerView.swift in Sources */,

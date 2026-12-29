@@ -10,17 +10,20 @@ import XCTest
         s.loading = false
         s.loaded = true
         s.user = Profile(
-            email: "demo@lumina.test", id: "fixture", name: "Avery Lin", notifications: false, onboarded: true,
+            email: "demo@lumina.test", id: "fixture", name: "Avery Lin", notifications: false,
+            onboarded: true,
             theme: "system", timezone: "Asia/Kuala_Lumpur", version: 1, week_start: 1)
         s.projects = [
             Project(
                 color: "#327D70", id: "studio", members: [], name: "Northstar Studio", owner_id: "fixture",
                 version: 1),
             Project(
-                color: "#AE7446", id: "house", members: [], name: "Summer retreat", owner_id: "fixture", version: 1
+                color: "#AE7446", id: "house", members: [], name: "Summer retreat", owner_id: "fixture",
+                version: 1
             ),
             Project(
-                color: "#8274AE", id: "reading", members: [], name: "Book club", owner_id: "fixture", version: 1),
+                color: "#8274AE", id: "reading", members: [], name: "Book club", owner_id: "fixture",
+                version: 1),
         ]
         let names = [
             "Refine the welcome sequence", "Review Maya’s research notes", "Pick up film from the lab",
@@ -31,7 +34,9 @@ import XCTest
             s.tasks.append(
                 .init(
                     completed: index >= 5, created_by: "fixture", id: String(index),
-                    labels: [["Design", "Research", "Errands", "Travel", "Reading", "Planning", "Health"][index]],
+                    labels: [
+                        ["Design", "Research", "Errands", "Travel", "Reading", "Planning", "Health"][index]
+                    ],
                     notes: "", priority: index < 2 ? index + 1 : 0,
                     project_id: ["studio", "studio", nil, "house", "reading", "studio", nil][index],
                     recurrence: "none", scheduled_on: s.today, title: title, version: 1))
@@ -49,6 +54,98 @@ import XCTest
         return s
     }
 
+    func journalFixture(_ s: Store, mode: String) {
+        let book = s.journal
+        let entries = [
+            ("On the first ferry", "The water was almost still when we left the jetty.", "🌊", "Travel", 0),
+            (
+                "A slower kind of morning", "Ten minutes on the balcony before checking my phone.", "",
+                "Rituals", 3
+            ),
+            (
+                "Notes from the studio", "What if the first thing we showed was a blank page?", "✏️", "Design",
+                24
+            ),
+            (
+                "Things worth keeping", "The letter from Mei, a roll of film, and the postcard from June.",
+                "", "Reflection", 30
+            ),
+            (
+                "Plans for the long weekend", "Find the old trail along the ridge and pack a late lunch.",
+                "🌿", "Outdoors", 48
+            ),
+            ("Reading list", "Finish The Waves before the next book club.", "", "Books", 73),
+        ]
+        book.rows = entries.enumerated().map { i, item in
+            let stamp = Date().addingTimeInterval(-Double(item.4) * 3600).ISO8601Format()
+            return JournalSummary(
+                created_at: stamp, excerpt: item.1, favorite: i == 0 || i == 3,
+                icon: item.2.isEmpty ? nil : item.2, id: journalID(), locked: i == 4, tags: [item.3],
+                title: item.0, updated_at: stamp, version: 1)
+        }
+        var doc = JournalDocument.blank()
+        let row = book.rows[0]
+        doc.title = row.title
+        doc.icon = row.icon
+        let cover = journalID()
+        doc.cover_id = cover
+        doc.cover_y = 42
+        let renderer = ImageRenderer(
+            content: Coast().environment(\.colorScheme, mode == "dark" ? .dark : .light).frame(
+                width: 1000, height: 320))
+        if let img = renderer.nsImage { book.images.setObject(img, forKey: cover as NSString) }
+        var intro = Block.make()
+        intro.content = [
+            Span(
+                marks: [],
+                text:
+                    "The water was almost still when we left the jetty. For a few minutes the only sound was "
+            ), Span(highlight: "amber", marks: ["italic"], text: "the slow rhythm of the engine"),
+            Span(marks: [], text: " and a gull overhead."),
+        ]
+        var done = Block.make("todo", "Take a photo of the old pier")
+        done.checked = true
+        var note = Block.make("callout", "Leave room in the day to take the long way home.")
+        note.icon = "☀️"
+        var toggle = Block.make(
+            "toggle", "Field recordings", children: [.make("bullet", "Ferry horn at 6:20")])
+        toggle.collapsed = true
+        var table = Block.make("table")
+        for (i, row) in [["Place", "Time"], ["George Town", "06:20"], ["Butterworth", "06:40"]].enumerated() {
+            for (j, text) in row.enumerated() {
+                table.children[i].children[j].content = [.init(marks: [], text: text)]
+            }
+        }
+        var columns = Block.make("columns")
+        columns.children[0].children = [.make("h3", "Reading"), .make("paragraph", "The Waves")]
+        columns.children[1].children = [
+            .make("h3", "Listening"), .make("paragraph", "The slow roll of the ferry"),
+        ]
+        doc.blocks = [
+            intro, .make("h2", "Small things I noticed"),
+            .make("bullet", "Amber light on the windows across the strait."),
+            .make("bullet", "A fisherman mending a net, one knot at a time."), note, done,
+            .make("todo", "Send a postcard to Mei"), toggle, table, columns,
+        ]
+        book.current = JournalSheet(
+            book,
+            .init(
+                backlinks: [], created_at: row.created_at, document: doc, favorite: true, id: row.id,
+                links: [], locked: false, tags: ["Travel", "Penang"], updated_at: row.updated_at, version: 1))
+    }
+    func testJournalLayouts() async throws {
+        _ = NSApplication.shared
+        for mode in ["light", "dark"] {
+            for name in ["Journal", "JournalNarrow"] {
+                let s = fixture()
+                s.theme = mode
+                s.page = "Journal"
+                journalFixture(s, mode: mode)
+                try await render(
+                    s, mode: mode, page: name, dir: ProcessInfo.processInfo.environment["LUMINA_REVIEW"])
+            }
+        }
+    }
     func testReleaseEndpoint() {
         for setting in [
             nil, "", "$(LUMINA_API_URL)", "http://localhost:5150/api/v1", "https://127.0.0.1/api/v1",
@@ -59,7 +156,8 @@ import XCTest
         }
         let hosted = "https://staging.example.test/api/v1"
         XCTAssertEqual(AppEndpoint.resolve(hosted, release: true)?.absoluteString, hosted)
-        XCTAssertEqual(AppEndpoint.resolve(nil, release: false)?.absoluteString, "http://localhost:5150/api/v1")
+        XCTAssertEqual(
+            AppEndpoint.resolve(nil, release: false)?.absoluteString, "http://localhost:5150/api/v1")
     }
     func testPriorities() {
         let s = fixture()
@@ -93,8 +191,10 @@ import XCTest
         _ = NSApplication.shared
         let store = fixture()
         defer { UserDefaults.standard.removeObject(forKey: "drafts.fixture") }
+        journalFixture(store, mode: "light")
         let views = [
-            AnyView(TaskEditor(original: nil)), AnyView(JournalEditor(original: nil)), AnyView(AccountView()),
+            AnyView(TaskEditor(original: nil)), AnyView(JournalWorkspace(book: store.journal)),
+            AnyView(AccountView()),
             AnyView(ProjectEditor(project: store.projects.first)), AnyView(PresetsView()),
         ]
         for (index, view) in views.enumerated() {
@@ -116,6 +216,68 @@ import XCTest
             }
             window.close()
         }
+    }
+
+    // Explicitly opt in against a disposable loopback account. Only operate on
+    // the UUID this test creates, including during cleanup.
+    private func journalRoundTrip(_ api: API) async throws {
+        let id = journalID()
+        var doc = JournalDocument.blank()
+        doc.title = "Swift round trip"
+        doc.blocks = [
+            .make("toggle", "Notes", children: [.make("todo", "Remember")]), .make("columns"), .make("table"),
+        ]
+        var input = JournalWrite(document: doc, favorite: true, locked: false, tags: ["fixture"])
+        var page = try await api.saveJournalPage(id: id, input)
+        XCTAssertEqual(page.document, doc)
+        do {
+            input = page.input
+            input.locked = true
+            page = try await api.saveJournalPage(id: id, input)
+            XCTAssertTrue(page.locked)
+            input = page.input
+            input.locked = false
+            page = try await api.saveJournalPage(id: id, input)
+            XCTAssertFalse(page.locked)
+            let stale = input
+            input = page.input
+            input.document.title = "Changed"
+            page = try await api.saveJournalPage(id: id, input)
+            do {
+                _ = try await api.saveJournalPage(id: id, stale)
+                XCTFail("Stale update was accepted")
+            } catch { XCTAssertEqual((error as? ServiceError)?.status, 409) }
+            _ = try await api.trashJournalPage(id: id, version: page.version)
+            page = try await api.journalPage(id: id)
+            XCTAssertNotNil(page.deleted_at)
+            page = try await api.restoreJournalPage(id: id, .init(version: page.version))
+            let history = try await api.journalHistory(id: id)
+            if let rev = history.items.first {
+                let snapshot = try await api.journalRevision(id: id, revision: rev.id)
+                page = try await api.restoreJournalRevision(
+                    id: id, revision: rev.id, .init(version: page.version))
+                XCTAssertEqual(page.document, snapshot.document)
+            } else {
+                XCTFail("No history after trash and restore")
+            }
+        } catch {
+            try? await removeFixture(api, id: id)
+            throw error
+        }
+        try await removeFixture(api, id: id)
+    }
+    private func removeFixture(_ api: API, id: String) async throws {
+        var page = try await api.journalPage(id: id)
+        if page.locked {
+            var unlock = page.input
+            unlock.locked = false
+            page = try await api.saveJournalPage(id: id, unlock)
+        }
+        if page.deleted_at == nil {
+            _ = try await api.trashJournalPage(id: id, version: page.version)
+            page = try await api.journalPage(id: id)
+        }
+        _ = try await api.purgeJournalPage(id: id, version: page.version)
     }
 
     func testLocalDemo() async throws {
@@ -148,7 +310,25 @@ import XCTest
             XCTAssertEqual(s.days.count, 30)
             XCTAssertFalse(s.tasks.isEmpty)
             XCTAssertFalse(s.projects.isEmpty)
-            XCTAssertFalse(s.entries.isEmpty)
+            let summaries = try await service.journalPages()
+            XCTAssertFalse(summaries.items.isEmpty)
+            if let first = summaries.items.first {
+                let page = try await service.journalPage(id: first.id)
+                XCTAssertEqual(page.id, first.id)
+                XCTAssertEqual(page.document.schema_version, 1)
+                let templates = try await service.journalTemplates()
+                XCTAssertEqual(templates.items.filter(\.built_in).count, 6)
+                let parsed = try await service.parseJournalMarkdown(
+                    .init(markdown: "## Heading\n\n- [ ] Test"))
+                XCTAssertTrue(parsed.blocks.contains { $0.kind == "todo" })
+                let markdown = try await service.exportJournalPage(id: first.id, format: "md")
+                XCTAssertFalse(markdown.isEmpty)
+                let bundle = try await service.exportJournalPage(id: first.id, format: "zip")
+                XCTAssertTrue(bundle.starts(with: [0x50, 0x4b]))
+            }
+            if ProcessInfo.processInfo.environment["LUMINA_JOURNAL_ROUNDTRIP"] == "1" {
+                try await journalRoundTrip(service)
+            }
             XCTAssertNotNil(s.preset)
             _ = try await service.devices()
             _ = try await service.listInvites()
@@ -178,8 +358,11 @@ import XCTest
             for page in ["Today", "Login", "Narrow", "Offline", "Focus", "Journal", "Insights", "Completed"] {
                 let s = fixture()
                 s.theme = mode
+                if page == "Journal" { journalFixture(s, mode: mode) }
                 if page == "Login" { s.user = nil }
-                if page == "Narrow" { s.tasks[0].title = String(repeating: "Very long project title ", count: 8) }
+                if page == "Narrow" {
+                    s.tasks[0].title = String(repeating: "Very long project title ", count: 8)
+                }
                 if page == "Offline" {
                     s.syncError = "Unable to sync. Your open drafts stay on this Mac."
                     s.tasks = []
@@ -190,7 +373,8 @@ import XCTest
         }
     }
     private func render(_ s: Store, mode: String, page: String, dir: String?) async throws {
-        let size = NSSize(width: ["Narrow", "Completed"].contains(page) ? 590 : 1280, height: 840)
+        let size = NSSize(
+            width: ["Narrow", "Completed", "JournalNarrow"].contains(page) ? 590 : 1280, height: 840)
         let view = Group {
             if page == "Completed" {
                 TaskList(showDone: true).padding(24).frame(maxHeight: .infinity, alignment: .top)

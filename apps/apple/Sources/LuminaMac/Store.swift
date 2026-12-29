@@ -6,12 +6,10 @@ enum Panel: Identifiable {
     case task(PlannerTask?)
     case account
     case project(Project?)
-    case journal(Entry?)
     case presets, invites, verify
     var id: String {
         switch self {
         case .task(let t): return "task" + (t?.id ?? "")
-        case .journal(let e): return "entry" + (e?.id ?? "")
         case .project(let p): return "project" + (p?.id ?? "")
         case .account: return "account"
         case .presets: return "presets"
@@ -34,7 +32,7 @@ enum Panel: Identifiable {
     var tasks: [PlannerTask] = []
     var projects: [Project] = []
     var days: [DaySummary] = []
-    var entries: [Entry] = []
+    var journal = JournalBook()
     var history: [FocusSession] = []
     var focus: Focus?
     var page = "Today"
@@ -224,6 +222,7 @@ enum Panel: Identifiable {
     func adopt(_ profile: Profile) {
         let initial = user == nil
         user = profile
+        if initial { journal.connect(self) }
         UserDefaults.standard.set(profile.id, forKey: "signedInID")
         if !previewingTheme { saveTheme(profile.theme) }
         if initial && !profile.onboarded { panel = .account }
@@ -238,6 +237,7 @@ enum Panel: Identifiable {
     }
     private func resetWorkspace() {
         if let id = user?.id ?? UserDefaults.standard.string(forKey: "signedInID") {
+            journal.clear(id)
             UserDefaults.standard.removeObject(forKey: "drafts." + id)
         }
         UserDefaults.standard.removeObject(forKey: "signedInID")
@@ -253,7 +253,7 @@ enum Panel: Identifiable {
         tasks = []
         projects = []
         days = []
-        entries = []
+        journal = JournalBook()
         history = []
         focus = nil
         focusTask = nil
@@ -341,16 +341,14 @@ enum Panel: Identifiable {
             async let f = service.focus()
             async let d = service.insights()
             async let t = allTasks(service)
-            async let j = allEntries(service)
             async let h = allHistory(service)
-            let (ps, fs, ds, ts, js, hs) = try await (p, f, d, t, j, h)
+            let (ps, fs, ds, ts, hs) = try await (p, f, d, t, h)
             guard epoch == generation else { return }
             projects = ps.items
             invitesLeft = ps.invites_left
             let previous = live
             apply(fs)
             tasks = ts
-            entries = js
             days = ds.days
             history = hs
             if live == nil && !tasks.contains(where: { $0.id == focusTask && !$0.completed }) { focusTask = nil }
@@ -386,16 +384,6 @@ enum Panel: Identifiable {
         var items: [PlannerTask] = []
         repeat {
             let p = try await s.listTasks(cursor: cursor)
-            items += p.items
-            cursor = p.next_cursor
-        } while cursor != nil
-        return items
-    }
-    func allEntries(_ s: API) async throws -> [Entry] {
-        var cursor: String?
-        var items: [Entry] = []
-        repeat {
-            let p = try await s.listEntries(cursor: cursor)
             items += p.items
             cursor = p.next_cursor
         } while cursor != nil
@@ -515,6 +503,7 @@ enum Panel: Identifiable {
         UserDefaults.standard.set(data, forKey: name)
     }
     func navigate(_ name: String) {
+        if name != "Journal" { journal.focusMode = false }
         page = name
         search = ""
     }

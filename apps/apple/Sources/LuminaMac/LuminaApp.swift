@@ -64,7 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     guard let fragment = url.fragment else { return }
                     let parts = fragment.split(separator: "=", maxSplits: 1)
                     guard parts.count == 2,
-                        let action = ["invite": "Register", "verify": "Verify email", "reset": "Reset password"][
+                        let action = [
+                            "invite": "Register", "verify": "Verify email", "reset": "Reset password",
+                        ][
                             String(parts[0])]
                     else { return }
                     store.code = String(parts[1]).removingPercentEncoding ?? String(parts[1])
@@ -92,6 +94,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 CommandGroup(replacing: .newItem) {
                     Button("Quick capture") { capture() }.keyboardShortcut("n").disabled(store.user == nil)
                 }
+                CommandMenu("Journal") {
+                    Button("New journal page") {
+                        store.navigate("Journal")
+                        store.journal.new()
+                    }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(
+                        store.user == nil || store.panel != nil)
+                    Button("Import Markdown…") {
+                        store.navigate("Journal")
+                        store.journal.importPage()
+                    }.disabled(store.user == nil || store.panel != nil)
+                    if store.page == "Journal", let sheet = store.journal.current {
+                        Button("Save page") { Task { await sheet.save() } }
+                            .keyboardShortcut("s").disabled(
+                                !sheet.dirty || sheet.conflict || sheet.saving || store.panel != nil)
+                        Button("Duplicate page") { sheet.duplicate() }.disabled(
+                            store.panel != nil || sheet.previewing)
+                        Button("Export Markdown…") { sheet.download("md") }.disabled(
+                            !sheet.settled || store.panel != nil)
+                    }
+                }
                 CommandMenu("Navigate") {
                     ForEach(Array(sections.enumerated()), id: \.offset) { i, item in
                         Button(item.0) { store.navigate(item.0) }.keyboardShortcut(
@@ -105,7 +127,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MenuBarExtra {
             if store.user != nil {
                 TimelineView(.periodic(from: .now, by: 1)) { t in Text(clock(store.remaining(t.date))) }
-                Button(store.live == nil ? "Start focus" : store.live?.status == "paused" ? "Resume" : "Pause") {
+                Button(
+                    store.live == nil ? "Start focus" : store.live?.status == "paused" ? "Resume" : "Pause"
+                ) {
                     store.timer(store.live?.status == "paused" ? "resume" : "pause")
                 }.disabled(store.busy)
                 Button("Quick capture…") { capture() }
@@ -133,7 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 let sections = [
-    ("Today", "sun.max"), ("Inbox", "tray"), ("Upcoming", "calendar"), ("Focus", "timer"), ("Journal", "book"),
+    ("Today", "sun.max"), ("Inbox", "tray"), ("Upcoming", "calendar"), ("Focus", "timer"),
+    ("Journal", "book"),
     ("Insights", "chart.bar"),
 ]
 func clock(_ seconds: Int) -> String { String(format: "%02d:%02d", seconds / 60, seconds % 60) }
@@ -153,12 +178,12 @@ struct Shell: View {
                     LoginView()
                 } else {
                     HStack(spacing: 0) {
-                        if g.size.width >= 900 {
+                        if g.size.width >= 900 && !s.journal.focusMode {
                             Sidebar().frame(width: 226)
                             Divider()
                         }
                         VStack(alignment: .leading, spacing: 0) {
-                            if g.size.width < 900 {
+                            if g.size.width < 900 && !s.journal.focusMode {
                                 Button {
                                     compactMenu.toggle()
                                 } label: {
@@ -169,24 +194,30 @@ struct Shell: View {
                                     }.onChange(of: s.panel?.id) { compactMenu = false }
                                 }
                             }
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: 26) {
-                                    header
-                                    if !s.loaded && s.syncError.isEmpty {
-                                        ProgressView("Loading workspace")
-                                    } else if ["Focus", "Journal", "Insights"].contains(s.page) {
-                                        ActivityView()
-                                    } else if g.size.width >= 1060 && s.page == "Today" {
-                                        HStack(alignment: .top, spacing: 32) {
+                            if s.page == "Journal" {
+                                JournalWorkspace(book: s.journal)
+                            } else {
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 26) {
+                                        header
+                                        if !s.loaded && s.syncError.isEmpty {
+                                            ProgressView("Loading workspace")
+                                        } else if ["Focus", "Insights"].contains(s.page) {
+                                            ActivityView()
+                                        } else if g.size.width >= 1060 && s.page == "Today" {
+                                            HStack(alignment: .top, spacing: 32) {
+                                                TaskList()
+                                                Rail().frame(width: min(335, g.size.width * 0.26))
+                                            }
+                                        } else {
                                             TaskList()
-                                            Rail().frame(width: min(335, g.size.width * 0.26))
+                                            if s.page == "Today" { Rail() }
                                         }
-                                    } else {
-                                        TaskList()
-                                        if s.page == "Today" { Rail() }
-                                    }
-                                }.padding(.horizontal, g.size.width > 1050 ? 38 : 24).padding(.vertical, 34).frame(
-                                    maxWidth: 1500)
+                                    }.padding(.horizontal, g.size.width > 1050 ? 38 : 24).padding(
+                                        .vertical, 34
+                                    ).frame(
+                                        maxWidth: 1500)
+                                }
                             }
                         }
                     }
@@ -203,11 +234,11 @@ struct Shell: View {
                     case .project(let p): ProjectEditor(project: p)
                     case .presets: PresetsView()
                     case .invites: InvitesView()
-                    case .journal(let e): JournalEditor(original: e)
                     }
                     Banner()
                 }.environment(s).frame(
-                    minWidth: 490, idealWidth: 540, maxWidth: 650, minHeight: 320, idealHeight: 560, maxHeight: 680
+                    minWidth: 490, idealWidth: 540, maxWidth: 650, minHeight: 320, idealHeight: 560,
+                    maxHeight: 680
                 )
                 .preferredColorScheme(s.scheme).tint(Color.tone("accent"))
             }
@@ -219,8 +250,9 @@ struct Shell: View {
                 Kicker(s.now.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: s.zone)))
             }.foregroundStyle(Color.tone("muted"))
             HStack {
-                Text(s.project?.name ?? s.page).font(.system(size: 48, weight: .medium, design: .serif)).tracking(
-                    -2)
+                Text(s.project?.name ?? s.page).font(.system(size: 48, weight: .medium, design: .serif))
+                    .tracking(
+                        -2)
                 Spacer()
                 if let p = s.project { Button("Manage project") { s.panel = .project(p) } }
             }
@@ -287,11 +319,13 @@ struct Sidebar: View {
             } label: {
                 HStack {
                     if let avatar = s.avatar {
-                        Image(nsImage: avatar).resizable().scaledToFill().frame(width: 32, height: 32).clipShape(
-                            Circle())
+                        Image(nsImage: avatar).resizable().scaledToFill().frame(width: 32, height: 32)
+                            .clipShape(
+                                Circle())
                     } else {
-                        Text(String(s.user?.name.prefix(1) ?? "")).bold().frame(width: 32, height: 32).background(
-                            Color.tone("selected"), in: Circle())
+                        Text(String(s.user?.name.prefix(1) ?? "")).bold().frame(width: 32, height: 32)
+                            .background(
+                                Color.tone("selected"), in: Circle())
                     }
                     VStack(alignment: .leading) {
                         Text(s.user?.name ?? "").bold()
