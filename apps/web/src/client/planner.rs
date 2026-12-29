@@ -1,9 +1,10 @@
-use super::icon::icon;
+use super::{focus as timer, forms::Panel, icon::icon, journal, state::Client, tasks};
 use crate::model::{Snapshot, visible};
 use leptos::prelude::*;
 use lumina_contracts::Task;
 
 pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
+    let c = expect_context::<Client>();
     match page {
         "Journal" => {
             let entries = s.entries.clone();
@@ -12,7 +13,11 @@ pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
                     <section>
                         <div class="section-head">
                             <h2>"Journal entries"</h2>
-                            <button class="primary" data-do="new-entry">
+                            <button
+                                class="primary"
+                                data-do="new-entry"
+                                on:click=move |_| c.open(Panel::Entry(None))
+                            >
                                 {icon("plus")}
                                 "Write entry"
                             </button>
@@ -49,7 +54,15 @@ pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
                                                     .iter()
                                                     .map(|t| view! { <span class="tag">{t.clone()}</span> })
                                                     .collect_view()}
-                                                <button class="link" data-do="entry" data-id=e.id.clone()>
+                                                <button
+                                                    class="link"
+                                                    data-do="entry"
+                                                    on:click={
+                                                        let id = e.id.clone();
+                                                        move |_| c.open(Panel::Entry(Some(id.clone())))
+                                                    }
+                                                    data-id=e.id.clone()
+                                                >
                                                     "Edit entry"
                                                 </button>
                                             </div>
@@ -69,7 +82,11 @@ pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
                 {focus(s)}<section>
                     <div class="section-head">
                         <h2>"Session history"</h2>
-                        <button class="quiet" data-do="presets">
+                        <button
+                            class="quiet"
+                            data-do="presets"
+                            on:click=move |_| c.open(Panel::Presets)
+                        >
                             {icon("settings")}
                             "Presets"
                         </button>
@@ -176,6 +193,9 @@ pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
     }
 }
 fn agenda(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
+    let c = expect_context::<Client>();
+    let quick_key = format!("quick.{page}");
+    let draft = c.read::<String>(&quick_key).unwrap_or_default();
     let is_today = page == "Today";
     let page = page.to_string();
     let list = s.clone();
@@ -186,6 +206,7 @@ fn agenda(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
                     <h2>{if is_today { "Your agenda" } else { "Tasks" }}</h2>
                     <button
                         data-do="bulk"
+                        on:click=move |_| c.open(Panel::Bulk)
                         class="tool"
                         aria-label="Select tasks for bulk completion"
                         title="Select tasks"
@@ -193,20 +214,28 @@ fn agenda(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
                         {icon("bulk")}
                     </button>
                 </div>
-                <form id="quick-add" class="add-inline">
+                <form
+                    on:submit=move |event| tasks::quick(c, event)
+                    id="quick-add"
+                    class="add-inline"
+                >
                     <button aria-label="Add task" type="submit">
                         {icon("plus")}
                     </button>
                     <input
                         name="title"
                         aria-label="New task"
+                        id="quick-title"
                         maxlength="500"
                         placeholder="Add a task"
+                        prop:value=draft
+                        on:input=move |e| c.store(&quick_key, &event_target_value(&e))
                         autocomplete="off"
                     />
                     <button
                         type="button"
                         data-do="new-task"
+                        on:click=move |_| c.open(Panel::Task(None, None))
                         title="Add task details"
                         aria-label="Add task details"
                     >
@@ -281,6 +310,7 @@ fn empty(icon_name: &str, title: &'static str, description: &'static str) -> imp
     view! { <div class="empty">{icon(icon_name)}<h3>{title}</h3><p>{description}</p></div> }
 }
 fn task_row(t: &Task, s: &Snapshot) -> impl IntoView {
+    let c = expect_context::<Client>();
     let project = s
         .projects
         .iter()
@@ -304,6 +334,10 @@ fn task_row(t: &Task, s: &Snapshot) -> impl IntoView {
             <button
                 class="complete"
                 data-do="toggle"
+                on:click={
+                    let id = t.id.clone();
+                    move |_| tasks::toggle(c, &id)
+                }
                 data-id=t.id.clone()
                 aria-label=format!(
                     "{} {}",
@@ -313,7 +347,15 @@ fn task_row(t: &Task, s: &Snapshot) -> impl IntoView {
             >
                 {t.completed.then(|| icon("check"))}
             </button>
-            <button class="task-body" data-do="task" data-id=t.id.clone()>
+            <button
+                class="task-body"
+                data-do="task"
+                on:click={
+                    let id = t.id.clone();
+                    move |_| c.open(Panel::Task(Some(id.clone()), None))
+                }
+                data-id=t.id.clone()
+            >
                 <strong>{if t.parent_id.is_some() { "↳ " } else { "" }}{t.title.clone()}</strong>
                 <span class="task-meta">
                     <span class="scope">
@@ -372,6 +414,7 @@ fn progress(s: &Snapshot) -> impl IntoView {
     }
 }
 fn mood(s: &Snapshot) -> impl IntoView {
+    let c = expect_context::<Client>();
     let current = s
         .days
         .iter()
@@ -390,6 +433,7 @@ fn mood(s: &Snapshot) -> impl IntoView {
                         view! {
                             <button
                                 data-do="mood"
+                                on:click=move |_| journal::mood(c, i)
                                 data-id=i
                                 class:selected=current == Some(i)
                                 aria-pressed=(current == Some(i)).to_string()
@@ -409,6 +453,7 @@ fn mood(s: &Snapshot) -> impl IntoView {
     }
 }
 fn focus(s: &Snapshot) -> impl IntoView {
+    let c = expect_context::<Client>();
     let f = s.focus.as_ref();
     let active = f
         .and_then(|f| f.session.as_ref())
@@ -442,15 +487,21 @@ fn focus(s: &Snapshot) -> impl IntoView {
                                 .map(|a| a.kind.replace('_', " "))
                                 .unwrap_or_else(|| "Focus session".into())}
                         </div>
-                        <lumina-timer>
-                            {seconds
-                                .map(|n| format!("{:02}:{:02}", n / 60, n % 60))
-                                .unwrap_or_else(|| "—".into())}
+                        <lumina-timer class:running=action
+                            == "pause">
+                            {move || {
+                                c.seconds
+                                    .get()
+                                    .or(seconds)
+                                    .map(|n| format!("{:02}:{:02}", n / 60, n % 60))
+                                    .unwrap_or_else(|| "—".into())
+                            }}
                         </lumina-timer>
                     </div>
                     <button
                         class="round-tool"
                         data-do="focus-setup"
+                        on:click=move |_| c.open(Panel::Setup)
                         aria-label="Focus settings"
                         title="Focus settings"
                     >
@@ -458,7 +509,18 @@ fn focus(s: &Snapshot) -> impl IntoView {
                     </button>
                 </div>
                 {link.map(|t| view! { <p class="linked">{t.title.clone()}</p> })}
-                <button class="primary focus-start" disabled=f.is_none() data-do=action>
+                <button
+                    class="primary focus-start"
+                    disabled=f.is_none()
+                    data-do=action
+                    on:click=move |_| {
+                        if action == "start" {
+                            c.submit(timer::start(c, None, "work".into()))
+                        } else {
+                            c.submit(timer::action(c, action))
+                        }
+                    }
+                >
                     {icon(if action == "pause" { "pause" } else { "play" })}
                     {match action {
                         "pause" => "Pause session",
@@ -470,10 +532,18 @@ fn focus(s: &Snapshot) -> impl IntoView {
                     .map(|_| {
                         view! {
                             <div class="timer-actions">
-                                <button class="link" data-do="skip">
+                                <button
+                                    class="link"
+                                    data-do="skip"
+                                    on:click=move |_| c.submit(timer::action(c, "skip"))
+                                >
                                     "Skip"
                                 </button>
-                                <button class="link" data-do="cancel">
+                                <button
+                                    class="link"
+                                    data-do="cancel"
+                                    on:click=move |_| c.submit(timer::action(c, "cancel"))
+                                >
                                     "Cancel session"
                                 </button>
                             </div>

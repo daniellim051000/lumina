@@ -1324,3 +1324,25 @@ nav button {
     gap: 12px;
   }
 }
+.menu-list .quiet {
+  justify-content: flex-start;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  border-radius: 0;
+  font-size: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  lumina-timer.running {
+    animation: tick 1s ease-out infinite;
+  }
+}
+@keyframes tick {
+  from {
+    opacity: 0.76;
+  }
+  24%,
+  to {
+    opacity: 1;
+  }
+}
