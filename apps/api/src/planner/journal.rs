@@ -1,9 +1,16 @@
 use super::*;
 
+pub(super) fn check_tags(tags: &[String]) -> ApiResult<()> {
+    if tags.iter().any(|s| s.contains('\0')) {
+        return Err(invalid("Invalid tag."));
+    }
+    Ok(())
+}
+
 // Store Markdown source as text. Require HTML-looking markup to be escaped so
 // importing the entry into a renderer that permits raw HTML stays predictable.
 fn check_body(body: &str) -> ApiResult<()> {
-    if body.is_empty() || body.chars().count() > 100_000 {
+    if body.is_empty() || body.contains('\0') || body.chars().count() > 100_000 {
         return Err(invalid("Write between 1 and 100000 characters."));
     }
     if body.split('<').skip(1).any(starts_html) {
@@ -32,12 +39,18 @@ pub(super) async fn list(
     actor: Actor,
     Query(params): Query<Page>,
 ) -> ApiResult<Json<Entries>> {
-    let rows = sqlx::query_scalar("SELECT to_jsonb(e) FROM entries e WHERE user_id=$1 AND ($2::uuid IS NULL OR id<$2)
-        AND (coalesce($3,'')='' OR to_tsvector('simple',body) @@ websearch_to_tsquery('simple',$3)) ORDER BY id DESC LIMIT 51")
-        .bind(actor.user_id)
-        .bind(params.cursor)
-        .bind(params.q)
-        .fetch_all(pool(&ctx)).await?;
+    let rows = sqlx::query_scalar(
+        "SELECT to_jsonb(e) FROM (
+        SELECT id,body,tags,version,created_at,updated_at FROM entries
+        WHERE user_id=$1 AND deleted_at IS NULL AND ($2::uuid IS NULL OR id<$2)
+        AND (coalesce($3,'')='' OR to_tsvector('simple',body) @@ websearch_to_tsquery('simple',$3))
+        ORDER BY id DESC LIMIT 51) e ORDER BY id DESC",
+    )
+    .bind(actor.user_id)
+    .bind(params.cursor)
+    .bind(params.q)
+    .fetch_all(pool(&ctx))
+    .await?;
     let (items, next_cursor) = page(rows, |e: &Entry| &e.id);
     Ok(Json(Entries { items, next_cursor }))
 }
@@ -48,6 +61,7 @@ pub(super) async fn create(
     Json(input): Json<EntryInput>,
 ) -> ApiResult<Json<Entry>> {
     check_body(&input.body)?;
+    check_tags(&input.tags)?;
     let DbJson(row) = sqlx::query_scalar(
         "INSERT INTO entries(id,user_id,body,tags) VALUES($1,$2,$3,$4) RETURNING to_jsonb(entries)",
     )
@@ -66,13 +80,19 @@ async fn check_version(
     id: Uuid,
     v: Option<i64>,
 ) -> ApiResult<()> {
-    let stored =
-        sqlx::query_scalar("SELECT version FROM entries WHERE user_id=$1 AND id=$2 FOR UPDATE")
-            .bind(user)
-            .bind(id)
-            .fetch_one(db)
-            .await?;
-    version(stored, v)
+    let (stored, upgraded) = sqlx::query_as::<_, (i64, bool)>(
+        "SELECT version,document IS NOT NULL OR locked FROM entries
+            WHERE user_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(user)
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    version(stored, v)?;
+    if upgraded {
+        return Err(CONFLICT);
+    }
+    Ok(())
 }
 
 pub(super) async fn edit(
@@ -82,12 +102,14 @@ pub(super) async fn edit(
     Json(input): Json<EntryInput>,
 ) -> ApiResult<Json<Entry>> {
     check_body(&input.body)?;
+    check_tags(&input.tags)?;
     let mut tx = pool(&ctx).begin().await?;
     check_version(&mut tx, actor.user_id, id, input.version).await?;
-    let DbJson(row) = sqlx::query_scalar("UPDATE entries SET body=$2,tags=$3,updated_at=now(),version=version+1 WHERE id=$1 RETURNING to_jsonb(entries)")
+    let DbJson(row) = sqlx::query_scalar("UPDATE entries SET body=$2,tags=$3,updated_at=now(),version=version+1 WHERE id=$1 AND user_id=$4 RETURNING to_jsonb(entries)")
         .bind(id)
         .bind(input.body)
         .bind(input.tags)
+        .bind(actor.user_id)
         .fetch_one(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(row))
@@ -99,14 +121,7 @@ pub(super) async fn delete(
     Path(id): Path<Uuid>,
     Query(v): Query<Version>,
 ) -> ApiResult<Json<OkResult>> {
-    let mut tx = pool(&ctx).begin().await?;
-    check_version(&mut tx, actor.user_id, id, Some(v.version)).await?;
-    sqlx::query("DELETE FROM entries WHERE id=$1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(Json(OkResult { ok: true }))
+    pages::trash(State(ctx), actor, Path(id), Query(v)).await
 }
 
 pub(super) async fn mood(
