@@ -6,77 +6,7 @@ use lumina_contracts::Task;
 pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
     let c = expect_context::<Client>();
     match page {
-        "Journal" => {
-            let entries = s.entries.clone();
-            view! {
-                <div class="journal-layout">
-                    <section>
-                        <div class="section-head">
-                            <h2>"Journal entries"</h2>
-                            <button
-                                class="primary"
-                                data-do="new-entry"
-                                on:click=move |_| c.open(Panel::Entry(None))
-                            >
-                                {icon("plus")}
-                                "Write entry"
-                            </button>
-                        </div>
-                        {move || {
-                            let q = query.get().to_lowercase();
-                            let entries = entries
-                                .iter()
-                                .filter(|e| {
-                                    e.body.to_lowercase().contains(&q)
-                                        || e.tags.iter().any(|t| t.to_lowercase().contains(&q))
-                                })
-                                .collect::<Vec<_>>();
-                            if entries.is_empty() {
-                                return empty(
-                                        "Journal",
-                                        "No entries here yet",
-                                        "Write a private entry or adjust your search.",
-                                    )
-                                    .into_any();
-                            }
-                            entries
-                                .into_iter()
-                                .map(|e| {
-                                    view! {
-                                        <article class="entry">
-                                            <div class="eyebrow">
-                                                {e.created_at.split('T').next().unwrap_or("").to_string()}
-                                            </div>
-                                            <div class="markdown" inner_html=markdown(&e.body)></div>
-                                            <div class="entry-footer">
-                                                {e
-                                                    .tags
-                                                    .iter()
-                                                    .map(|t| view! { <span class="tag">{t.clone()}</span> })
-                                                    .collect_view()}
-                                                <button
-                                                    class="link"
-                                                    data-do="entry"
-                                                    on:click={
-                                                        let id = e.id.clone();
-                                                        move |_| c.open(Panel::Entry(Some(id.clone())))
-                                                    }
-                                                    data-id=e.id.clone()
-                                                >
-                                                    "Edit entry"
-                                                </button>
-                                            </div>
-                                        </article>
-                                    }
-                                })
-                                .collect_view()
-                                .into_any()
-                        }}
-                    </section>
-                    <aside>{mood(s)}</aside>
-                </div>
-            }.into_any()
-        },
+        "Journal" => journal::editor(c),
         "Focus" => view! {
             <div class="focus-layout">
                 {focus(s)}<section>
@@ -552,17 +482,4 @@ fn focus(s: &Snapshot) -> impl IntoView {
             </div>
         </section>
     }
-}
-
-fn markdown(body: &str) -> String {
-    use pulldown_cmark::{Event, Parser, Tag, TagEnd, html};
-    let safe = Parser::new(body).filter_map(|event| match event {
-        Event::Html(text) | Event::InlineHtml(text) => Some(Event::Text(text)),
-        Event::Start(Tag::Link { .. } | Tag::Image { .. })
-        | Event::End(TagEnd::Link | TagEnd::Image) => None,
-        other => Some(other),
-    });
-    let mut out = String::new();
-    html::push_html(&mut out, safe);
-    out
 }

@@ -1,7 +1,7 @@
 use super::{
     account,
     api::{self, Result},
-    focus, journal, projects,
+    focus, projects,
     state::Client,
     tasks,
 };
@@ -30,7 +30,6 @@ pub enum Panel {
     Invite(String),
     Members(String),
     Invitations(String),
-    Entry(Option<String>),
     Setup,
     Presets,
     Confirm(Confirmation),
@@ -166,14 +165,8 @@ pub fn content(title: impl Into<String>, body: impl IntoView + 'static) -> Conte
 }
 
 fn reload(c: Client, panel: Panel) {
-    let panel = match panel {
-        // A new entry acquires a server id on its first autosave.
-        Panel::Entry(None) => Panel::Entry(c.entry_id.get_value()),
-        panel => panel,
-    };
     let key = match &panel {
         Panel::Task(id, parent) => Some(tasks::draft_key(id.as_deref(), parent.as_deref())),
-        Panel::Entry(id) => Some(journal::key(id.as_deref())),
         _ => None,
     };
     c.submit(async move {
@@ -198,7 +191,6 @@ pub fn Dialog(c: Client) -> impl IntoView {
                 Panel::Task(id, parent) => tasks::editor(c, id, parent),
                 Panel::Bulk => tasks::bulk(c),
                 Panel::Comments(id) => tasks::comments(c, id),
-                Panel::Entry(id) => journal::editor(c, id),
                 Panel::Setup => focus::setup(c),
                 Panel::Presets => focus::presets(c),
                 Panel::Confirm(confirmation) => confirm(c, confirmation),

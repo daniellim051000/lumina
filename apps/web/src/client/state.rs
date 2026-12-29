@@ -44,7 +44,7 @@ pub struct Client {
     pub busy: RwSignal<bool>,
     pub generation: StoredValue<u64>,
     pub editor: StoredValue<u64>,
-    pub entry_id: StoredValue<Option<String>>,
+    pub journal: super::journal::Session,
     pub clock_offset: StoredValue<f64>,
     pub seconds: RwSignal<Option<i32>>,
     pub pending_start: StoredValue<Option<FocusStart>>,
@@ -71,7 +71,7 @@ impl Client {
             busy: RwSignal::new(false),
             generation: StoredValue::new(0),
             editor: StoredValue::new(0),
-            entry_id: StoredValue::new(None),
+            journal: StoredValue::new_local(Default::default()),
             clock_offset: StoredValue::new(0.),
             seconds: RwSignal::new(None),
             pending_start: StoredValue::new(None),
@@ -111,7 +111,6 @@ impl Client {
             appearance(&p.theme)
         }
         self.editor.update_value(|n| *n += 1);
-        self.entry_id.set_value(None);
         self.error.set(None);
         self.panel.set(None);
         self.comments.set(vec![]);
@@ -128,6 +127,7 @@ impl Client {
         self.searching.set(false);
     }
     pub fn sign_out(self) {
+        self.journal.set_value(Default::default());
         self.generation.update_value(|n| *n += 1);
         self.source.set_value(None);
         self.status.set(String::new());
@@ -241,7 +241,7 @@ impl Client {
             self.schedule_sync();
             return Ok(());
         }
-        let (mut tasks, projects, (mut focus, offset), mut insights, mut entries, mut history) = futures::try_join!(
+        let (mut tasks, projects, (mut focus, offset), mut insights, mut history) = futures::try_join!(
             api::pages("/tasks", |p: Tasks| (p.items, p.next_cursor)),
             api::get::<Projects>("/projects"),
             async {
@@ -250,7 +250,6 @@ impl Client {
                 Ok((focus, offset))
             },
             api::get::<Insights>("/insights"),
-            api::pages("/journal", |p: Entries| (p.items, p.next_cursor)),
             api::pages("/focus/history", |p: FocusHistory| (p.items, p.next_cursor)),
         )?;
         if generation != self.generation.get_value() {
@@ -265,9 +264,6 @@ impl Client {
         };
         for t in &mut tasks {
             t.completed_at = t.completed_at.as_deref().map(day)
-        }
-        for e in &mut entries {
-            e.created_at = day(&e.created_at)
         }
         for f in &mut history {
             f.started_at = day(&f.started_at)
@@ -298,7 +294,6 @@ impl Client {
             invites_left: projects.invites_left,
             focus: Some(focus),
             days: insights.days,
-            entries,
             history,
             today: now.date_naive().to_string(),
             date_label: now.format("%A, %B %-d").to_string(),
@@ -324,6 +319,7 @@ impl Client {
                 });
             }
         }
+        super::journal::refresh(self);
         focus::tick(self);
         if self.status.get_untracked() == self.sync_error.get_value() {
             self.status.set(String::new())

@@ -1,6 +1,7 @@
 """Run after trunk build --release with Playwright Chromium installed."""
 
 import os
+import journal
 from datetime import datetime, timezone, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -20,7 +21,8 @@ class Static(SimpleHTTPRequestHandler):
 
 
 server = ThreadingHTTPServer(
-    ("127.0.0.1", 0), partial(Static, directory=os.getenv("LUMINA_WEB_DIST", str(root / "dist")))
+    ("127.0.0.1", 0),
+    partial(Static, directory=os.getenv("LUMINA_WEB_DIST", str(root / "dist"))),
 )
 Thread(target=server.serve_forever, daemon=True).start()
 now = lambda: datetime.now(timezone.utc)
@@ -93,7 +95,6 @@ focus = dict(
     cycle=0,
 )
 days = [dict(date=today, completed=2, focus_seconds=1500, sessions=1, mood=8)]
-entries = []
 signed = False
 conflict = False
 offline = False
@@ -110,7 +111,11 @@ def api(route):
     verb = req.method
     if verb != "GET":
         assert req.headers.get("x-lumina") == "1"
-    v = req.post_data_json if req.post_data else {}
+    v = (
+        req.post_data_json
+        if "application/json" in req.headers.get("content-type", "")
+        else {}
+    )
     calls.append((verb, path))
 
     def reply(data, code=200):
@@ -241,20 +246,7 @@ def api(route):
         days[0]["mood"] = v["score"]
         return reply(v)
     if path.startswith("/journal"):
-        if verb == "POST":
-            entry = dict(
-                v,
-                id="entry",
-                created_at=now().isoformat(),
-                updated_at=now().isoformat(),
-                version=1,
-            )
-            entries.append(entry)
-            return reply(entry)
-        if verb == "PUT":
-            entries[0].update(v)
-            return reply(entries[0])
-        return reply(dict(items=entries))
+        return journal.route_journal(route, path, verb, v, conflict, reply)
     raise AssertionError(path)
 
 
@@ -369,19 +361,7 @@ with sync_playwright() as pw:
     p.locator("dialog [name=work_seconds]").fill("40")
     click("dialog .primary")
     expect(p.locator("lumina-timer")).to_have_text("40:00")
-    click("[data-nav=Journal]")
-    click("[data-do=new-entry]")
-    p.locator("[name=body]").fill("A **quiet** morning. <script>alert(1)</script>")
-    expect(p.locator("dialog small")).to_have_text("Saved")
-    click("dialog .primary")
-    expect(p.locator(".markdown strong")).to_have_text("quiet")
-    assert not p.locator(".markdown script").count()
-    click("[data-do=entry]")
-    p.locator("dialog [name=tags]").fill("morning, private")
-    p.locator("dialog [name=body]").fill("An updated note")
-    click("dialog .primary")
-    expect(p.locator(".markdown")).to_contain_text("An updated note")
-    assert len(entries) == 1 and entries[0]["tags"] == ["morning", "private"]
+    journal.check_editor(p, click, screenshot, globals())
     click("[data-nav=Insights]")
     expect(p.get_by_text("Last 30 days")).to_be_visible()
     click("[data-do=new-project]")

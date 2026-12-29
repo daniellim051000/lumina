@@ -1,4 +1,4 @@
-use lumina_contracts::{DaySummary, Entry, Focus, FocusSession, Profile, Project, Task};
+use lumina_contracts::{DaySummary, Focus, FocusSession, Profile, Project, Task};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -9,7 +9,6 @@ pub struct Snapshot {
     pub invites_left: i32,
     pub focus: Option<Focus>,
     pub days: Vec<DaySummary>,
-    pub entries: Vec<Entry>,
     pub history: Vec<FocusSession>,
     pub today: String,
     pub date_label: String,
