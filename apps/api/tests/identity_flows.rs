@@ -127,6 +127,64 @@ impl AppTest {
 fn address() -> String {
     format!("{}@lumina.test", Uuid::now_v7())
 }
+
+#[tokio::test]
+async fn failed_reauthentication_keeps_the_session_and_queues_no_email() {
+    let app = AppTest::new().await;
+    let (addr, token, _) = app.user().await;
+    let replacement = address();
+    let missing_password = app
+        .raw(
+            "POST",
+            "/me/email",
+            &token,
+            "application/json",
+            json!({"email":replacement}).to_string().into_bytes(),
+        )
+        .await;
+    assert_eq!(missing_password.0, StatusCode::UNPROCESSABLE_ENTITY);
+    for (path, body) in [
+        (
+            "/me/email",
+            json!({"email":replacement, "password":"wrong"}),
+        ),
+        (
+            "/me/password",
+            json!({"current_password":"wrong","new_password":"NewTestPassword42!"}),
+        ),
+        ("/me/delete", json!({"password":"wrong"})),
+    ] {
+        let problem = app.call("POST", path, &token, body, 422).await;
+        assert_eq!(problem["code"], "incorrect_password");
+        assert_eq!(
+            app.call("GET", "/me", &token, Value::Null, 200).await["email"],
+            addr
+        );
+    }
+    let pending: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM account_tokens WHERE email=$1)
+             OR EXISTS(SELECT FROM outbox WHERE recipient=$1 OR (recipient=$2 AND template='email_changed'))",
+    )
+    .bind(&replacement)
+    .bind(&addr)
+    .fetch_one(pool(&app.ctx))
+    .await
+    .unwrap();
+    assert!(!pending);
+    for path in ["/auth/device", "/auth/login"] {
+        let problem = app
+            .call(
+                "POST",
+                path,
+                "",
+                json!({"email":addr,"password":"wrong"}),
+                401,
+            )
+            .await;
+        assert_eq!(problem["code"], "unauthenticated");
+    }
+}
+
 #[tokio::test]
 async fn profile_sessions_and_recovery() {
     let app = AppTest::new().await;
@@ -243,7 +301,7 @@ async fn profile_sessions_and_recovery() {
         "POST",
         "/me/email",
         token,
-        json!({"email":replacement}),
+        json!({"email":replacement,"password":new}),
         200,
     )
     .await;
@@ -251,14 +309,33 @@ async fn profile_sessions_and_recovery() {
         app.call("GET", "/me", token, Value::Null, 200).await["email"],
         addr
     );
-    app.call(
-        "POST",
-        "/auth/verify",
-        "",
-        json!({"token":app.code(&replacement,"verify").await}),
-        200,
-    )
-    .await;
+    let notices = "SELECT recipient,payload FROM outbox
+                   WHERE template='email_changed' AND recipient IN ($1,$2)";
+    let before = sqlx::query(notices)
+        .bind(&addr)
+        .bind(&replacement)
+        .fetch_all(pool(&app.ctx))
+        .await
+        .unwrap();
+    assert!(before.is_empty());
+    let verification = app.code(&replacement, "verify").await;
+    for status in [200, 422] {
+        app.call(
+            "POST",
+            "/auth/verify",
+            "",
+            json!({"token":verification}),
+            status,
+        )
+        .await;
+    }
+    let after = sqlx::query_as::<_, (String, Value)>(notices)
+        .bind(&addr)
+        .bind(&replacement)
+        .fetch_all(pool(&app.ctx))
+        .await
+        .unwrap();
+    assert_eq!(after, vec![(addr, json!({}))]);
     app.call("GET", "/me", token, Value::Null, 401).await;
     let login = app
         .call(

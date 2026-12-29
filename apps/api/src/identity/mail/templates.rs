@@ -32,6 +32,13 @@ fn copy(template: &str) -> Option<Copy> {
             action: "Reset password",
             note: "This link and code expire in 30 minutes. If you didn’t request a reset, ignore this email. Your password will stay the same.",
         },
+        "email_changed" => Copy {
+            subject: "Your Lumina sign-in email changed",
+            heading: "Your sign-in email changed",
+            message: "Your Lumina account now uses a different email address. We’ve signed you out on all devices. If you didn’t make this change, contact Lumina support right away.",
+            action: "Open Lumina",
+            note: "",
+        },
         "reminder" => Copy {
             subject: "Lumina reminder",
             heading: "Task reminder",
@@ -56,9 +63,8 @@ pub(super) fn render(template: &str, payload: &Value, from: String, to: &str) ->
         return None;
     }
     link.set_fragment(None);
-    // Only server-issued URL-safe codes may enter the markup. Reminder payloads
-    // can contain a task ID and must never be interpolated into either part.
-    let (fallback_text, fallback_html) = if template == "reminder" {
+    // Informational notifications never interpolate any part of the payload.
+    let (fallback_text, fallback_html) = if matches!(template, "reminder" | "email_changed") {
         (String::new(), String::new())
     } else {
         let code = payload["code"].as_str()?;
@@ -164,6 +170,22 @@ mod tests {
         for code in ["", "x\" onclick=\"run()", "<img>", "abc#reset=def"] {
             assert!(message("invite", json!({"code":code})).is_none());
         }
+    }
+
+    #[test]
+    fn email_change_notice_contains_no_new_address_or_code() {
+        let mail = message(
+            "email_changed",
+            json!({"email":"replacement@lumina.test","code":"private-code"}),
+        )
+        .unwrap();
+        assert!(mail.subject.contains("email changed"));
+        for part in [&mail.subject, &mail.html, &mail.text] {
+            assert!(!part.contains("replacement@lumina.test"));
+            assert!(!part.contains("private-code"));
+            assert!(!part.contains("#verify="));
+        }
+        assert!(!mail.html.contains("<code"));
     }
 
     #[test]
