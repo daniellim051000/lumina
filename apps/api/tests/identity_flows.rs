@@ -298,7 +298,7 @@ async fn profile_sessions_and_recovery() {
     .await;
 }
 #[tokio::test]
-async fn team_access_quota_and_deletion() {
+async fn team_quota_and_explicit_transfer_before_account_deletion() {
     let app = AppTest::new().await;
     let (_, owner, owner_id) = app.user().await;
     let p = app
@@ -457,20 +457,74 @@ async fn team_access_quota_and_deletion() {
     .unwrap();
     app.call(
         "POST",
+        "/projects",
+        &owner,
+        json!({"name":"Solo project","color":"#006D63"}),
+        200,
+    )
+    .await;
+    let before = app
+        .call("GET", "/me/export", &owner, Value::Null, 200)
+        .await;
+    let rejected = app
+        .call(
+            "POST",
+            "/me/delete",
+            &owner,
+            json!({"password":PASSWORD}),
+            409,
+        )
+        .await;
+    assert_eq!(rejected["code"], "owner_transfer_required");
+    assert!(
+        rejected["message"]
+            .as_str()
+            .unwrap()
+            .contains("transfer ownership")
+    );
+    let retained = app
+        .call("GET", "/me/export", &owner, Value::Null, 200)
+        .await;
+    assert_eq!(retained, before);
+    let shared = app
+        .call("GET", "/projects", &member, Value::Null, 200)
+        .await;
+    assert_eq!(shared["items"][0]["owner_id"], owner_id);
+    assert_eq!(shared["items"][0]["members"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        app.raw("GET", &avatar, &member, "image/png", vec![])
+            .await
+            .0,
+        200
+    );
+    app.call(
+        "POST",
+        &format!("{path}/transfer"),
+        &owner,
+        json!({"user_id":member_id}),
+        200,
+    )
+    .await;
+    app.call(
+        "POST",
         "/me/delete",
         &owner,
         json!({"password":PASSWORD}),
         200,
     )
     .await;
+    app.call("GET", "/me", &owner, Value::Null, 401).await;
     let after = app
         .call("GET", "/projects", &member, Value::Null, 200)
         .await;
     assert_eq!(after["items"][0]["owner_id"], member_id);
+    assert_eq!(after["items"][0]["members"].as_array().unwrap().len(), 1);
     let preserved: bool = sqlx::query_scalar(
-        "SELECT created_by IS NULL AND assignee_id IS NULL FROM tasks WHERE id=$1",
+        "SELECT created_by IS NULL AND assignee_id IS NULL AND title='Shared task'
+         AND project_id=$2 FROM tasks WHERE id=$1",
     )
     .bind(task)
+    .bind(Uuid::parse_str(id).unwrap())
     .fetch_one(pool(&app.ctx))
     .await
     .unwrap();
@@ -548,6 +602,31 @@ async fn transfer_and_revocation_remove_access() {
         )
         .await;
     assert_eq!(result["owner_id"], member_id);
+    let task = Uuid::now_v7();
+    let session = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO tasks(id,created_by,project_id,title) VALUES($1,$2,$3,'Shared focus task')",
+    )
+    .bind(task)
+    .bind(Uuid::parse_str(&member_id).unwrap())
+    .bind(Uuid::parse_str(project["id"].as_str().unwrap()).unwrap())
+    .execute(pool(&app.ctx))
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO focus_sessions(id,user_id,task_id,kind,status,duration_seconds,remaining_seconds)
+         VALUES ($1,$2,$3,'work','completed',1500,0)",
+    )
+    .bind(session)
+    .bind(Uuid::parse_str(&owner_id).unwrap())
+    .bind(task)
+    .execute(pool(&app.ctx))
+    .await
+    .unwrap();
+    let before = app
+        .call("GET", "/me/export", &owner, Value::Null, 200)
+        .await;
+    assert_eq!(before["focus_sessions"][0]["task_id"], task.to_string());
     app.call(
         "POST",
         &format!("{path}/invitations"),
@@ -568,6 +647,13 @@ async fn transfer_and_revocation_remove_access() {
         app.call("GET", "/projects", &owner, Value::Null, 200).await["items"],
         json!([])
     );
+    let after = app
+        .call("GET", "/me/export", &owner, Value::Null, 200)
+        .await;
+    assert_eq!(after["focus_sessions"][0]["id"], session.to_string());
+    assert_eq!(after["focus_sessions"][0]["duration_seconds"], 1500);
+    assert!(after["focus_sessions"][0]["task_id"].is_null());
+    assert!(!after.to_string().contains(&task.to_string()));
     app.call(
         "POST",
         "/invitations/accept",

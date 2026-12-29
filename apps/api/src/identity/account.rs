@@ -217,7 +217,14 @@ pub async fn export(a: Actor, State(ctx): State<AppContext>) -> ApiResult<Respon
         ("moods", "SELECT to_jsonb(m) FROM moods m WHERE user_id=$1"),
         (
             "focus_sessions",
-            "SELECT to_jsonb(f) FROM focus_sessions f WHERE user_id=$1",
+            "SELECT to_jsonb(f) || jsonb_build_object('task_id', t.id)
+             FROM focus_sessions f
+             LEFT JOIN tasks t ON t.id=f.task_id AND (
+                 (t.project_id IS NULL AND t.created_by=$1)
+                 OR EXISTS (SELECT FROM project_members m
+                            WHERE m.project_id=t.project_id AND m.user_id=$1)
+             )
+             WHERE f.user_id=$1",
         ),
         (
             "focus_settings",
@@ -257,35 +264,33 @@ pub async fn remove(
     auth::rate(&ctx, "confirm", &a.user_id.to_string()).await?;
     let mut tx = pool(&ctx).begin().await?;
     auth::confirm(&mut tx, a.user_id, v.password).await?;
-    // Hand shared projects to the earliest remaining UUIDv7 member.
+    // Membership writes lock the project first. Check members in a fresh snapshot
+    // after acquiring those locks, including invites accepted while we waited.
     let owned = sqlx::query_scalar::<_, Uuid>(
         "SELECT id FROM projects WHERE owner_id=$1 ORDER BY id FOR UPDATE",
     )
     .bind(a.user_id)
     .fetch_all(&mut *tx)
     .await?;
-    for id in owned {
-        let next: Option<Uuid> = sqlx::query_scalar(
-            "SELECT user_id FROM project_members WHERE project_id=$1 AND user_id<>$2 ORDER
-             BY user_id LIMIT 1 FOR UPDATE",
-        )
-        .bind(id)
-        .bind(a.user_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if let Some(member) = next {
-            sqlx::query("UPDATE projects SET owner_id=$2,version=version+1 WHERE id=$1")
-                .bind(id)
-                .bind(member)
-                .execute(&mut *tx)
-                .await?;
-        } else {
-            sqlx::query("DELETE FROM projects WHERE id=$1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
-        }
+    let has_shared_projects: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM project_members WHERE project_id=ANY($1) AND user_id<>$2)",
+    )
+    .bind(&owned)
+    .bind(a.user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if has_shared_projects {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "owner_transfer_required",
+            "Before deleting your account, transfer ownership of each shared project to another member or delete the project.",
+        ));
     }
+    sqlx::query("DELETE FROM projects WHERE id=ANY($1) AND owner_id=$2")
+        .bind(&owned)
+        .bind(a.user_id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM tasks WHERE created_by=$1 AND project_id IS NULL")
         .bind(a.user_id)
         .execute(&mut *tx)
