@@ -126,7 +126,9 @@ pub async fn browser_guard(req: Request, next: Next) -> Response {
         .map(|p| p.as_str().to_owned())
         .unwrap_or_default();
     let method = req.method().clone();
+    let finish = crate::telemetry::request(method.as_str(), &route);
     let mut response = next.run(req).await;
+    finish(response.status().as_u16(), start.elapsed());
     tracing::info!(route,%method,elapsed_ms=start.elapsed().as_millis(),status=response.status().as_u16(),"request");
     response
         .headers_mut()

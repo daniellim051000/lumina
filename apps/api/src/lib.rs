@@ -22,6 +22,7 @@ pub mod access;
 pub mod changes;
 pub mod identity;
 pub mod planner;
+pub mod telemetry;
 
 pub fn pool(ctx: &AppContext) -> &PgPool {
     ctx.db.get_postgres_connection_pool()
@@ -134,6 +135,7 @@ impl Hooks for App {
         AppRoutes::empty()
     }
     async fn connect_workers(ctx: &AppContext, q: &Queue) -> Result<()> {
+        telemetry::observe_queue(pool(ctx).clone());
         identity::workers(ctx, q).await?;
         planner::workers(ctx, q).await
     }

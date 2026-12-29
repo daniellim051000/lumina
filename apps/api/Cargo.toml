@@ -19,6 +19,9 @@ sea-orm.workspace = true
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio","postgres","uuid","chrono","json","derive","tls-rustls-ring-webpki"] }
 tokio = { version = "1", features = ["macros","rt-multi-thread","signal","sync","time"] }
 tracing = "0.1"
+opentelemetry = { version = "0.33.1", default-features = false, features = ["metrics", "trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["metrics", "trace"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls"] }
 tower-http = { version = "0.6", features = ["cors","limit","request-id","trace","sensitive-headers","set-header"] }
 async-stream = "0.3"
 argon2 = "0.5"
