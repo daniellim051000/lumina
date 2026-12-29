@@ -193,6 +193,8 @@ impl Book {
             return;
         }
         match act {
+            "back" => self.travel(Travel::Back),
+            "forward" => self.travel(Travel::Forward),
             "timeline" => {
                 let shown = self.el("#j-list").get_bounding_client_rect().width() > 0.;
                 self.show_list(!shown)

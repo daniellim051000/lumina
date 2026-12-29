@@ -74,6 +74,38 @@ private final class JournalTransport: URLProtocol {
     }
 }
 @MainActor final class JournalTests: XCTestCase {
+    func testReadingStatsIncludeTitleAndIgnoreStructuralSeparators() {
+        var page = JournalDocument.blank()
+        page.title = "雨"
+        XCTAssertEqual(page.readingStats, "1 word   ·   1 character   ·   1 min read")
+        page.blocks = [.make("toggle", "a", children: [.make("paragraph", "b c")])]
+        XCTAssertEqual(page.readingStats, "4 words   ·   5 characters   ·   1 min read")
+    }
+    func testHistoryRestoresTheSelectedRangeInADraft() async throws {
+        let store = fixture()
+        let book = store.journal
+        var initial = JournalTransport.lock.withLock { JournalTransport.sample! }
+        initial.document.blocks = [.make("paragraph", "Listen to the harbour")]
+        let first = JournalSheet(book, initial)
+        first.lastPosition = JournalFocus(id: initial.document.blocks[0].id, offset: 7, length: 2)
+        var destination = initial
+        destination.id = journalID()
+        let second = JournalSheet(book, destination)
+        book.current = first
+        book.pending = [first.id: first, second.id: second]
+        await book.navigate(to: second.id)
+        XCTAssertTrue(book.current === second)
+        await book.travel(backward: true)
+        XCTAssertTrue(book.current === first)
+        XCTAssertEqual(first.focus?.offset, 7)
+        XCTAssertEqual(first.focus?.length, 2)
+        XCTAssertEqual(first.focus?.id, initial.document.blocks[0].id)
+        await book.travel(backward: false)
+        XCTAssertTrue(book.current === second)
+        book.clear(book.owner)
+        XCTAssertTrue(book.forward.isEmpty && book.back.isEmpty)
+    }
+
     func fixture() -> Store {
         let s = Store()
         let cfg = URLSessionConfiguration.ephemeral

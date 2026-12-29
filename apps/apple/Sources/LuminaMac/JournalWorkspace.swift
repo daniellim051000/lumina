@@ -39,6 +39,16 @@ struct JournalWorkspace: View {
                                     if compact { book.compactList.toggle() } else { book.hideList.toggle() }
                                 }.keyboardShortcut("l", modifiers: [.command, .option])
                                 if !show { journalButton("New page", "square.and.pencil") { book.new() } }
+                                if !book.back.isEmpty {
+                                    journalButton("Previous journal page", "chevron.left") {
+                                        Task { await book.travel(backward: true) }
+                                    }.keyboardShortcut("[", modifiers: .command)
+                                }
+                                if !book.forward.isEmpty {
+                                    journalButton("Next journal page", "chevron.right") {
+                                        Task { await book.travel(backward: false) }
+                                    }.keyboardShortcut("]", modifiers: .command)
+                                }
                                 Label("Private", systemImage: "lock").font(.callout).foregroundStyle(
                                     Color.tone("muted"))
                             }
@@ -479,16 +489,12 @@ private struct JournalPageView: View {
                                         .vertical, 4)
                                 }
                             }
-                            let text = sheet.doc.blocks.flattened().map(\.text).joined(separator: "\n")
-                            let words = text.split(whereSeparator: \.isWhitespace).count
-                            Text(
-                                "\(words) words   ·   \(text.count) characters   ·   \(max(1,(words+219)/220)) min read"
-                            )
+                            Text(sheet.doc.readingStats)
                             .font(.caption).foregroundStyle(Color.tone("muted")).padding(.vertical, 24)
                         }.padding(.horizontal, compact ? 46 : 64).frame(
                             maxWidth: sheet.doc.wide ? .infinity : 820)
                     }.frame(maxWidth: .infinity)
-                }.onChange(of: sheet.scroll) {
+                }.onChange(of: sheet.scroll, initial: true) {
                     if let id = sheet.scroll {
                         proxy.scrollTo(id)
                         sheet.scroll = nil

@@ -311,6 +311,11 @@ def check_editor(p, click, screenshot, state):
     expect(title).to_have_text("The first ferry home")
     expect(p.locator("#j-cover img")).to_have_attribute("src", re.compile("^blob:"))
     screenshot("journal-light")
+    # The icon overlaps the bottom of the cover. A real pointer must still
+    # reach the controls on the right without hitting the page header.
+    p.locator("#j-cover img").hover()
+    p.locator('[data-act="reposition"]').click(trial=True)
+    p.mouse.move(2, 2)
     p.emulate_media(color_scheme="dark")
     screenshot("journal-dark")
     p.set_viewport_size(dict(width=375, height=812))
@@ -333,6 +338,33 @@ def check_editor(p, click, screenshot, state):
 
     def type_text(text):
         p.keyboard.type(text)
+
+    # A clean page reflects a native edit, but a focused text editor is never
+    # unmounted from under a cursor, even before the first local keystroke.
+    first["document"]["title"] = "Ferry log"
+    first["version"] += 1
+    p.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(title).to_have_text("Ferry log")
+    title.focus()
+    first["document"]["title"] = "The first ferry home"
+    first["version"] += 1
+    p.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(p.locator("#j-warning")).to_contain_text("changed elsewhere")
+    expect(title).to_have_text("Ferry log")
+    expect(title).to_be_focused()
+    act("reload")
+    expect(title).to_have_text("The first ferry home")
+
+    # Follow a page link and revisit the link's original text block.
+    click("[data-ref]")
+    expect(title).to_have_text("Notes from the sound")
+    act("back")
+    expect(title).to_have_text("The first ferry home")
+    expect(p.locator(".j-text").filter(has=p.locator("[data-ref]"))).to_be_focused()
+    act("forward")
+    expect(title).to_have_text("Notes from the sound")
+    act("back")
+    expect(title).to_have_text("The first ferry home")
 
     act("timeline")
     act("more")
@@ -625,3 +657,32 @@ def check_editor(p, click, screenshot, state):
     assert writes[-1]["version"] == response["version"]
     assert writes[-1]["document"]["title"] == "Edited while saving"
     expect(title).to_have_text("Edited while saving")
+
+    # Open, edit and autosave a page at the documented 100,000 character limit.
+    # Keep the first 999 blocks intact when the user edits the last paragraph.
+    large = page("Long field recording", "📖", [], "", 7)
+    blocks = [block("paragraph", "水" * 100) for _ in range(999)]
+    blocks.append(block("paragraph", "海" * (99 - len(large["document"]["title"]))))
+    large["document"]["blocks"] = blocks
+    search.fill("Long field recording")
+    p.locator(".j-item").filter(has_text="Long field recording").click()
+    expect(p.locator("#j-blocks > .j-block")).to_have_count(1000)
+    last = p.locator("#j-blocks .j-text").last
+    last.click()
+    # End stops at a visual line break in a wrapped contenteditable. Place
+    # the caret at the actual paragraph end before inserting through the IME.
+    last.evaluate("""el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        range.collapse(false);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }""")
+    p.keyboard.insert_text("岸")
+    expect(p.locator("#j-foot")).to_contain_text("100000 characters")
+    saved()
+    updated = writes[-1]["document"]["blocks"]
+    assert len(updated) == 1000
+    assert updated[0]["id"] == blocks[0]["id"]
+    assert updated[-1]["content"][-1]["text"].endswith("岸")

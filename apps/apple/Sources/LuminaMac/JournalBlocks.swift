@@ -1,6 +1,17 @@
 import LuminaCore
 import SwiftUI
 
+extension JournalDocument {
+    // Count Unicode scalar values like the Rust service, without synthetic separators.
+    var readingStats: String {
+        let text = [title] + blocks.flattened().map(\.text)
+        let words = text.reduce(0) { $0 + $1.split(whereSeparator: \.isWhitespace).count }
+        let chars = text.reduce(0) { $0 + $1.unicodeScalars.count }
+        let count = "\(words) \(words == 1 ? "word" : "words")   ·   \(chars) \(chars == 1 ? "character" : "characters")"
+        return "\(count)   ·   \(max(1, (words + 219) / 220)) min read"
+    }
+}
+
 typealias Block = JournalBlock
 typealias Span = JournalSpan
 

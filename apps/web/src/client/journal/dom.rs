@@ -304,7 +304,13 @@ impl Book {
             "small",
             "",
             &format!(
-                "{words} words  ·  {chars} characters  ·  {} min read",
+                "{words} {}  ·  {chars} {}  ·  {} min read",
+                if words == 1 { "word" } else { "words" },
+                if chars == 1 {
+                    "character"
+                } else {
+                    "characters"
+                },
                 words.div_ceil(220).max(1)
             ),
         );

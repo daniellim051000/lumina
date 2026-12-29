@@ -227,6 +227,9 @@
   place-items: center;
   padding: 8px;
 }
+.j-toolbar button[hidden] {
+  display: none;
+}
 .j-private {
   margin-left: 8px;
   gap: 6px;
@@ -276,6 +279,8 @@
 }
 .j-cover-tools {
   position: absolute;
+  /* The page icon overlaps the cover. Keep the controls above its header. */
+  z-index: 2;
   right: 16px;
   bottom: 12px;
   background: var(--raised);
@@ -839,6 +844,11 @@
   }
 }
 @media (max-width: 430px) {
+  .j-cover-tools {
+    top: 10px;
+    bottom: auto;
+    right: 10px;
+  }
   .j-private {
     font-size: 0;
   }

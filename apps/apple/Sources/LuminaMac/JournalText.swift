@@ -244,6 +244,7 @@ final class JournalTextView: NSTextView, NSTextViewDelegate {
         return result
     }
     override func resignFirstResponder() -> Bool {
+        if !hasMarkedText() { sheet?.lastPosition = caret }
         let result = super.resignFirstResponder()
         if result && !palette.editingLink {
             dismissTools()
@@ -378,6 +379,9 @@ final class JournalTextView: NSTextView, NSTextViewDelegate {
             !event.modifierFlags.contains(.option)
         {
             if let id = span.page_id, links.contains(where: { $0.id == id }) {
+                if sheet?.active == nil {
+                    sheet?.lastPosition = JournalFocus(id: block.id, offset: index)
+                }
                 sheet?.book?.open(id)
                 return
             }

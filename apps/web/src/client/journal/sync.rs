@@ -134,6 +134,14 @@ impl Book {
                             s.links();
                             s.counts()
                         }
+                        // A reader should see another device's edit immediately.
+                        // Don't replace an active selection, composition or open menu.
+                        Ok(p) if p.version > version && !s.interacting() => {
+                            let scroll = s.el("#j-scroll").scroll_top();
+                            s.accept(p);
+                            s.el("#j-scroll").set_scroll_top(scroll);
+                        }
+                        Ok(p) if p.version < version => {}
                         Ok(_) => {
                             s.remote = true;
                             s.status()
@@ -147,6 +155,15 @@ impl Book {
                 })
             })
         }
+    }
+    fn interacting(&self) -> bool {
+        self.composing || !self.drag.is_empty() || !self.selected.is_empty()
+            || !self.palette.mode.is_empty()
+            || self.root.query_selector("#j-paper [contenteditable=true]:focus, #j-paper [contenteditable=plaintext-only]:focus")
+                .ok().flatten().is_some()
+            || window().get_selection().ok().flatten().is_some_and(|selection| {
+                !selection.is_collapsed() && self.el("#j-paper").contains(selection.anchor_node().as_ref())
+            })
     }
     // Revalidate only as many summary pages as the reader has opened.
     pub(super) fn timeline(&mut self, more: bool) {
@@ -179,6 +196,16 @@ impl Book {
             },
             move |s, p| {
                 if ticket != s.list_ticket {
+                    return;
+                }
+                // An empty local list also signals a tab change or a restore.
+                // Always reconcile an empty result to clear the previous rows.
+                if !more
+                    && s.ready
+                    && !s.list.is_empty()
+                    && s.list == p.items
+                    && s.cursor == p.next_cursor
+                {
                     return;
                 }
                 if !more {
@@ -224,11 +251,62 @@ impl Book {
         self.el("#j-scroll").set_scroll_top(0);
     }
     pub(super) fn open(&mut self, id: String, reload: bool) {
+        self.load_visit(id, reload, Travel::Open)
+    }
+    pub(super) fn travel(&mut self, direction: Travel) {
+        let target = match direction {
+            Travel::Back => self.back.last(),
+            Travel::Forward => self.forward.last(),
+            Travel::Open => None,
+        };
+        if let Some(target) = target {
+            self.load_visit(target.id.clone(), false, direction)
+        }
+    }
+    fn arrive(&mut self, p: JournalPage, direction: Travel) {
+        if p.document.schema_version != 1 {
+            self.c.notify("Update Lumina to open this page format.");
+            return;
+        }
+        let returning = match direction {
+            Travel::Back => self.back.pop(),
+            Travel::Forward => self.forward.pop(),
+            Travel::Open => None,
+        };
+        if self.ready && self.page.id != p.id && (self.page.version != 0 || self.dirty()) {
+            let current = Visit {
+                id: self.page.id.clone(),
+                caret: self.caret.clone(),
+                scroll: self.el("#j-scroll").scroll_top(),
+            };
+            let stack = match direction {
+                Travel::Back => &mut self.forward,
+                Travel::Forward => &mut self.back,
+                Travel::Open => {
+                    self.forward.clear();
+                    &mut self.back
+                }
+            };
+            stack.push(current);
+            if stack.len() > 50 {
+                stack.remove(0);
+            }
+        }
+        self.accept(p);
+        if let Some(place) = returning {
+            if self.editable() && !place.caret.id.is_empty() {
+                self.caret = place.caret;
+                self.restore_caret();
+            }
+            self.el("#j-scroll").set_scroll_top(place.scroll);
+        }
+    }
+    fn load_visit(&mut self, id: String, reload: bool, direction: Travel) {
         if self.busy {
             return;
         }
         if !reload && let Some(d) = self.queue.get(&id).and_then(|q| q.draft.as_ref()) {
-            self.accept(d.page.clone());
+            self.arrive(d.page.clone(), direction);
             return;
         }
         self.open_ticket += 1;
@@ -244,7 +322,7 @@ impl Book {
                     s.queue.remove(&p.id);
                     s.c.discard(&key(&p.id))
                 }
-                s.accept(p)
+                s.arrive(p, direction)
             },
         )
     }
@@ -362,6 +440,17 @@ impl Book {
         })
     }
     pub(super) fn status(&self) {
+        for (action, empty) in [
+            ("back", self.back.is_empty()),
+            ("forward", self.forward.is_empty()),
+        ] {
+            let button = self.el(&format!("[data-act={action}]"));
+            if empty {
+                attr(&button, "hidden", "");
+            } else {
+                let _ = button.remove_attribute("hidden");
+            }
+        }
         let warning = self.el("#j-warning");
         clear(&warning);
         let q = self.queue.get(&self.page.id);

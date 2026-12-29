@@ -19,6 +19,7 @@ pub fn icon(name: &str) -> impl IntoView {
         "menu" => "M4 6h16M4 12h16M4 18h16",
         "check" => "M4 12l5 5L20 6",
         "chevron" => "m9 5 7 7-7 7",
+        "back" => "m15 5-7 7 7 7",
         "down" => "m6 9 6 6 6-6",
         "folder" => "M3 6h7l2 2h9v12H3z",
         "flag" => "M5 21V4q4-3 8 0t7 0v9q-4 3-8 0t-7 0",

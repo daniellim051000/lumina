@@ -50,6 +50,19 @@ struct Caret {
     start: usize,
     end: usize,
 }
+#[derive(Clone)]
+struct Visit {
+    id: String,
+    caret: Caret,
+    scroll: i32,
+}
+
+#[derive(Clone, Copy)]
+enum Travel {
+    Open,
+    Back,
+    Forward,
+}
 impl Caret {
     fn at(id: &str, pos: usize) -> Self {
         Self {
@@ -99,6 +112,8 @@ pub struct Book {
     composing: bool,
     caret: Caret,
     selected: Vec<String>,
+    back: Vec<Visit>,
+    forward: Vec<Visit>,
     anchor: String,
     drag: String,
     resize: bool,
@@ -294,6 +309,8 @@ impl Book {
             composing: false,
             caret: Default::default(),
             selected: vec![],
+            back: vec![],
+            forward: vec![],
             anchor: String::new(),
             drag: String::new(),
             resize: false,
@@ -408,6 +425,12 @@ pub fn editor(c: Client) -> AnyView {
                 <div class="j-toolbar">
                     <button data-act="timeline" title="Toggle timeline" aria-label="Toggle timeline">
                         {icon("panel")}
+                    </button>
+                    <button data-act="back" title="Previous journal page" aria-label="Previous journal page" hidden>
+                        {icon("back")}
+                    </button>
+                    <button data-act="forward" title="Next journal page" aria-label="Next journal page" hidden>
+                        {icon("chevron")}
                     </button>
                     <span class="j-private">{icon("lock")}"Private"</span>
                     <span id="j-state" role="status"></span>

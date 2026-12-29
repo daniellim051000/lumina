@@ -1,6 +1,18 @@
 # Journal pages
 
-Each private entry is one editable page. Multiple pages can share a day. Keep mood as one separate check-in per user-local date. The timeline sorts by creation time, groups by the profile's IANA timezone, and searches the entire archive by title, body or tag. Do not flatten the creation instant into a date on receipt.
+Each private entry is an editable page. You can create multiple pages per day and record a separate daily mood check-in. The timeline groups pages by date in your profile's time zone. Search across titles, text and tags.
+
+[Web editor in light mode](images/journal-web.png) · [Mac editor in dark mode](images/journal-mac.png)
+
+## Write your first page
+
+1. Open **Journal** and choose **New** or the compose icon. For a starting point, try **Templates** → **Morning intentions**.
+2. Give the page a title. Type `##` followed by a space for a heading, or type `/` to browse blocks. Use the arrow keys and Return to pick a command. Escape dismisses it.
+3. Select a passage for the formatting toolbar. Drag a block by its handle, or use the handle's menu to change its type. A checkbox stays inside the journal until you explicitly copy its text into your personal Inbox.
+4. Type `[[` and choose another entry to link it. The destination shows its incoming links. Back and Forward return to a previous writing position when that block still exists. Use ⌘[ and ⌘] on Mac, or Ctrl+[ and Ctrl+] on Windows and Linux.
+5. Use the page menu for layout, history and export. Pick Markdown for readable text or ZIP to include uploaded images. Columns export in reading order. Markdown does not preserve all page styling.
+
+The save indicator distinguishes a local draft from a server save. If two devices make competing edits, keep a separate copy before reloading the other version. Finish saving before signing out. Trash and revision history are retained for 30 days. Permanent deletion cannot be undone.
 
 ## Moving from Markdown
 

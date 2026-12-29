@@ -426,6 +426,14 @@ impl Book {
         if self.menu_key(key) {
             return true;
         }
+        if cmd && matches!(key, "[" | "]") {
+            self.travel(if key == "[" {
+                Travel::Back
+            } else {
+                Travel::Forward
+            });
+            return true;
+        }
         if key == "Escape" {
             self.select("", false);
             class(&self.root, "zen", false);

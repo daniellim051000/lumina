@@ -36,6 +36,12 @@ extension JournalPage {
     var rows: [JournalSummary] = []
     var templates: [JournalTemplate] = []
     var current: JournalSheet?
+    struct Visit {
+        let id: String
+        let caret: JournalFocus?
+    }
+    private(set) var back: [Visit] = []
+    private(set) var forward: [Visit] = []
     var pending: [String: JournalSheet] = [:]
     var legacy: [String] = []
     var query = ""
@@ -88,6 +94,8 @@ extension JournalPage {
         current = pending.values.max(by: { $0.data.updated_at < $1.data.updated_at })
     }
     func clear(_ id: String) {
+        back.removeAll()
+        forward.removeAll()
         api = nil
         store = nil
         selectionRequest = UUID()
@@ -185,7 +193,38 @@ extension JournalPage {
     }
     func open(_ id: String) {
         compactList = false
-        Task { await select(id) }
+        Task { await navigate(to: id) }
+    }
+    func travel(backward: Bool) async {
+        guard let target = backward ? back.last : forward.last else { return }
+        await navigate(to: target.id, backward: backward)
+    }
+    func navigate(to id: String, backward: Bool? = nil) async {
+        guard !opening, current?.marked != true, current?.id != id else { return }
+        let departure = current.flatMap { page -> Visit? in
+            guard page.data.version > 0 || page.dirty else { return nil }
+            return Visit(id: page.id, caret: page.active?.caret ?? page.lastPosition)
+        }
+        await select(id)
+        guard let sheet = current, sheet.id == id else { return }
+        let destination: Visit?
+        switch backward {
+        case true:
+            destination = back.popLast()
+            if let departure { forward.append(departure) }
+        case false:
+            destination = forward.popLast()
+            if let departure { back.append(departure) }
+        case nil:
+            destination = nil
+            forward.removeAll()
+            if let departure { back.append(departure) }
+        }
+        if back.count > 50 { back.removeFirst(back.count - 50) }
+        if let position = destination?.caret, sheet.editable,
+            sheet.doc.blocks.find(position.id) != nil {
+            sheet.request(position.id, position.offset, length: position.length)
+        }
     }
     func select(_ id: String, refresh: Bool = false, discard: Bool = false) async {
         guard let api else { return }
@@ -347,6 +386,7 @@ extension JournalPage {
     var anchor: String?
     var scroll: String?
     @ObservationIgnored weak var active: JournalTextView?
+    @ObservationIgnored var lastPosition: JournalFocus?
     @ObservationIgnored weak var overlay: JournalOverlay.Layer?
     init(_ book: JournalBook, _ page: JournalPage) {
         self.book = book
