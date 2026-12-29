@@ -20,7 +20,7 @@ class Static(SimpleHTTPRequestHandler):
 
 
 server = ThreadingHTTPServer(
-    ("127.0.0.1", 0), partial(Static, directory=str(root / "dist"))
+    ("127.0.0.1", 0), partial(Static, directory=os.getenv("LUMINA_WEB_DIST", str(root / "dist")))
 )
 Thread(target=server.serve_forever, daemon=True).start()
 now = lambda: datetime.now(timezone.utc)

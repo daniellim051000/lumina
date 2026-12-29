@@ -130,6 +130,10 @@ import XCTest
             defaults.set(id, forKey: "signedInID")
         }
         let s = Store()
+        if let raw = ProcessInfo.processInfo.environment["LUMINA_TEST_PORT"] {
+            let port = try XCTUnwrap(UInt16(raw))
+            s.api = API(base: try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/api/v1")))
+        }
         let login = try await s.api.deviceLogin(.init(email: "demo@lumina.test", password: password))
         s.api.token = try XCTUnwrap(login.bearer)
         let service = s.api

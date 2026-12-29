@@ -47,9 +47,22 @@ jobs:
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5150/health/ready
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5150/api/v1/events)" = 401
       - run: cargo install cargo-audit --locked && cargo audit
-  container:
+  packaged:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test-only@127.0.0.1/lumina_package_test
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: lumina_package_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+        ports: ["1025:1025", "8025:8025"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -57,26 +70,19 @@ jobs:
       - run: docker compose --env-file .env.example -f infrastructure/local.yaml --profile observability config --quiet
       - run: docker build -f infrastructure/api.Dockerfile -t lumina-api:ci .
       - run: docker run --rm lumina-api:ci --version
-  web:
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
       - run: rustup toolchain install 1.99.1 --profile minimal --component clippy --target wasm32-unknown-unknown && rustup default 1.99.1
       - run: cargo clippy --locked -p lumina-web --target wasm32-unknown-unknown -- -D warnings
       - run: cargo install --locked trunk --version 0.22.2
       - run: cd apps/web && trunk build --locked --release --dist ../../.local/web-image/site
       - run: python3 infrastructure/web-bundle.py
       - run: docker build -f infrastructure/web.Dockerfile -t lumina-web:ci .local/web-image
+      - run: bash infrastructure/package-smoke.sh docker
       - name: Exercise both themes and client workflows
         run: |
-          ln -s "$PWD/.local/web-image/site" apps/web/dist
           python3 -m venv .venv
           .venv/bin/pip install playwright==1.56.0
           .venv/bin/playwright install --with-deps chromium
-          LUMINA_BROWSER=chromium .venv/bin/python apps/web/tests/browser.py
+          LUMINA_WEB_DIST="$PWD/.local/web-image/site" LUMINA_BROWSER=chromium .venv/bin/python apps/web/tests/browser.py
   apple:
     runs-on: macos-15
     timeout-minutes: 25
@@ -91,4 +97,8 @@ jobs:
           cmp design/tokens.json apps/apple/Sources/LuminaMac/Resources/tokens.json
           cmp design/lumina.svg apps/apple/Sources/LuminaMac/Resources/lumina.svg
       - run: cd apps/apple && swift test
-      - run: cd apps/apple && xcodebuild -project Lumina.xcodeproj -scheme Lumina -configuration Release -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO build
+      - name: Validate unsigned Release and embedded endpoint
+        working-directory: apps/apple
+        run: |
+          xcodebuild -project Lumina.xcodeproj -scheme Lumina -configuration Release -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO LUMINA_API_URL=https://staging.example.test/api/v1 build
+          test "$(plutil -extract LuminaAPI raw .build/Xcode/Build/Products/Release/Lumina.app/Contents/Info.plist)" = https://staging.example.test/api/v1

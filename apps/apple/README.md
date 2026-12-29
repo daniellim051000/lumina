@@ -8,7 +8,7 @@ Run `just mac` from the repository root, or use these commands in `apps/apple`.
 swift run LuminaMac
 swift test
 xcodebuild -project Lumina.xcodeproj -scheme Lumina -configuration Release \
-    -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO \\
+    -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO \
     LUMINA_API_URL=https://staging.example.test/api/v1 build
 ```
 
