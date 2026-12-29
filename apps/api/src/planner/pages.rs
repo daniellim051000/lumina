@@ -77,25 +77,19 @@ async fn list(
     if q.contains('\0') {
         return Err(invalid("Invalid search."));
     }
-    // Join runs within each block so a style change in the middle of a word
-    // neither breaks search nor adds Markdown punctuation to the excerpt.
+    // Don't materialize large JSON documents on ordinary timeline refreshes.
     let mut rows = sqlx::query_scalar::<_, DbJson<JournalSummary>>(
         "SELECT to_jsonb(s) FROM (
-            SELECT id,coalesce(document->>'title','') AS title,document->>'icon' AS icon,
-                left(CASE WHEN document IS NULL THEN body ELSE coalesce(plain,'') END,200) AS excerpt,
+            SELECT id,journal_preview[1] AS title,journal_preview[2] AS icon,journal_preview[3] AS excerpt,
                 tags,favorite,locked,created_at,updated_at,deleted_at,version
-            FROM entries CROSS JOIN LATERAL (
-                SELECT string_agg((SELECT string_agg(span->>'text','')
-                    FROM jsonb_array_elements(content) span), ' ') AS plain
-                FROM jsonb_path_query(document,'strict $.** ? (exists(@.content)).content') content
-            ) text_content
+            FROM entries
             WHERE user_id=$1 AND (deleted_at IS NOT NULL)=$2
               AND (deleted_at IS NULL OR deleted_at>now()-interval '30 days')
               AND (NOT $3 OR favorite)
               AND ($4::timestamptz IS NULL OR (created_at,id)<($4,$5))
-              AND ($6='' OR strpos(lower(document->>'title'),lower($6))>0
-                OR strpos(lower(body),lower($6))>0 OR strpos(lower(plain),lower($6))>0
-                OR EXISTS (SELECT FROM unnest(tags) tag WHERE strpos(lower(tag),lower($6))>0))
+              AND ($6='' OR strpos(lower(journal_preview[1]),lower($6))>0
+                OR EXISTS (SELECT FROM unnest(tags) tag WHERE strpos(lower(tag),lower($6))>0)
+                OR strpos(lower(body),lower($6))>0 OR strpos(lower(journal_text(document)),lower($6))>0)
             ORDER BY created_at DESC,id DESC LIMIT 51
          ) s ORDER BY created_at DESC,id DESC",
     )

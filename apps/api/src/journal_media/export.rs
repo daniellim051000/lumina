@@ -5,7 +5,7 @@ use lumina_contracts::{JournalBlock, JournalDocument};
 use lumina_domain::journal;
 use serde::Deserialize;
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     io::{self, Write},
     sync::{Arc, Mutex},
 };
@@ -25,17 +25,19 @@ pub(super) struct Download {
     format: Format,
 }
 
-fn prepare(blocks: &mut [JournalBlock], allowed: &HashSet<Uuid>) {
+fn prepare(blocks: &mut [JournalBlock], allowed: &HashMap<Uuid, String>) {
     for block in blocks {
         // The domain accepts upper-case UUIDs. Match the canonical ZIP filenames.
         if let Some(id) = &mut block.asset_id {
             id.make_ascii_lowercase();
         }
         for span in &mut block.content {
-            if let Some(id) = &span.page_id
-                && !Uuid::parse_str(id).is_ok_and(|id| allowed.contains(&id))
-            {
-                span.page_id = None;
+            if let Some(id) = &span.page_id {
+                match Uuid::parse_str(id).ok().and_then(|id| allowed.get(&id)) {
+                    Some(title) if !title.trim().is_empty() => span.text.clone_from(title),
+                    Some(_) => {}
+                    None => span.page_id = None,
+                }
             }
         }
         prepare(&mut block.children, allowed);
@@ -68,10 +70,10 @@ pub(super) async fn page(
         None => journal::from_markdown(&legacy.ok_or_else(unavailable)?),
     };
     let refs = journal::validate(&doc).map_err(invalid)?;
-    let mut allowed = HashSet::new();
+    let mut allowed = HashMap::new();
     if !refs.links.is_empty() {
-        let links: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM entries WHERE user_id=$1 AND id=ANY($2) AND deleted_at IS NULL",
+        let links: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT id,coalesce(document->>'title','') FROM entries WHERE user_id=$1 AND id=ANY($2) AND deleted_at IS NULL",
         )
         .bind(actor.user_id)
         .bind(Vec::from_iter(refs.links))

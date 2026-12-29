@@ -12,7 +12,11 @@ target="${source_url%/*}/$name"
 createdb --maintenance-db="$source_url" "$name"
 trap 'dropdb --maintenance-db="$source_url" "$name"' EXIT
 start=$SECONDS
-counts='SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM tasks), (SELECT count(*) FROM entries), (SELECT count(*) FROM projects), (SELECT count(*) FROM focus_sessions), (SELECT count(*) FROM seaql_migrations)'
+counts='SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM tasks), (SELECT count(*) FROM entries),
+  (SELECT count(*) FROM projects), (SELECT count(*) FROM focus_sessions), (SELECT count(*) FROM seaql_migrations),
+  (SELECT count(*) FROM journal_assets), (SELECT count(*) FROM journal_asset_refs),
+  (SELECT count(*) FROM journal_links), (SELECT count(*) FROM journal_templates),
+  (SELECT count(*) FROM journal_revisions), (SELECT count(journal_preview) FROM entries)'
 before=$(psql -XAt -v ON_ERROR_STOP=1 "$source_url" -c "$counts")
 # New pg_dump versions emit this session setting even against a pre-17
 # source. Limit the compatibility edit to the header, never application data.
@@ -25,4 +29,5 @@ if [[ "$before" != "$after" ]]; then
   exit 1
 fi
 psql -X -v ON_ERROR_STOP=1 "$target" -f migrations/tests/constraints.sql
+psql -X -v ON_ERROR_STOP=1 "$target" -f migrations/tests/journal.sql
 echo "Restored core table counts and verified relational constraints in $((SECONDS - start)) s."

@@ -1,4 +1,6 @@
 use super::*;
+
+const ORIGINAL_REFLECTION: &str = "The best interview happened after I put the recorder down. Tomorrow I want to leave more room for those conversations.";
 pub async fn seed(ctx: &AppContext) -> loco_rs::Result<()> {
     if !matches!(
         ctx.environment,
@@ -26,6 +28,23 @@ async fn populate(ctx: &AppContext) -> ApiResult<()> {
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
+        // Upgrade only the previous, untouched demo library. Don't add samples
+        // to a real journal or recreate examples a tester chose to remove.
+        let existing: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM users u WHERE u.email='demo@lumina.test'
+             AND (SELECT count(*) FROM entries e WHERE e.user_id=u.id)=1
+             AND EXISTS (SELECT FROM entries e WHERE e.user_id=u.id AND e.body=$1
+                         AND e.version=1 AND e.deleted_at IS NULL)
+             AND NOT EXISTS (SELECT FROM audit_log WHERE actor_id=u.id AND action='demo.journal')
+             FOR UPDATE",
+        )
+        .bind(ORIGINAL_REFLECTION)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(user) = existing {
+            journal_examples(&mut tx, user).await?;
+            tx.commit().await?;
+        }
         return Ok(());
     }
     let studio = new_id();
@@ -124,14 +143,13 @@ async fn populate(ctx: &AppContext) -> ApiResult<()> {
         .execute(&mut *tx)
         .await?;
     }
-    sqlx::query(
-        "INSERT INTO entries(id,user_id,body,tags) VALUES($1,$2,$3,ARRAY['field-notes'])",
-    )
-    .bind(new_id())
-    .bind(id)
-    .bind("The best interview happened after I put the recorder down. Tomorrow I want to leave more room for those conversations.")
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("INSERT INTO entries(id,user_id,body,tags) VALUES($1,$2,$3,ARRAY['field-notes'])")
+        .bind(new_id())
+        .bind(id)
+        .bind(ORIGINAL_REFLECTION)
+        .execute(&mut *tx)
+        .await?;
+    journal_examples(&mut tx, id).await?;
     for days in [1, 2, 4] {
         sqlx::query(
             "INSERT INTO focus_sessions(id,user_id,task_id,kind,status,duration_seconds,
@@ -157,4 +175,100 @@ async fn populate(ctx: &AppContext) -> ApiResult<()> {
     }
     tx.commit().await?;
     Ok(())
+}
+
+async fn journal_examples(db: &mut PgConnection, user: Uuid) -> ApiResult<()> {
+    use lumina_domain::journal::{from_markdown, to_markdown, validate};
+    let garden = new_id();
+    let walk = new_id();
+    let tape = new_id();
+    let morning = new_id();
+    let examples = [
+        (
+            garden,
+            5,
+            "🌱",
+            "The garden after rain",
+            vec!["outdoors"],
+            "The basil near the gate has doubled in size. I thought the shady corner would need the most attention, but it’s the only bed that stayed damp.\n\n## For Saturday\n\n- [x] Mark the shady beds\n- [ ] Bring six seedlings and a ball of twine",
+        ),
+        (
+            walk,
+            2,
+            "☕",
+            "Saturday at the market",
+            vec!["field-notes", "people"],
+            "Maya keeps her father’s blue enamel cup on the top shelf. Every morning she takes it down before she lifts the shutter.\n\n> I still make his coffee first. It’s how I know the day has started.\n\nLeave the sound of the teaspoon in the edit.",
+        ),
+        (
+            tape,
+            1,
+            "🎙️",
+            "Listening log",
+            vec!["recordings"],
+            "Three sounds to listen for when I put on headphones tomorrow.\n\n| Time | Recording |\n| --- | --- |\n| 06:18 | The first ferry |\n| 06:34 | Cups in the coffee stall |\n| 07:02 | Shutters rolling up |",
+        ),
+        (
+            morning,
+            0,
+            "🌊",
+            "Before the market opens",
+            vec!["morning", "field-notes"],
+            "I took the first ferry across the strait. For a few minutes the only sounds were the engine and a pair of swallows following the boat. I left my headphones in my bag.\n\n## What I want to remember\n\n**The small sounds tell the story.** I keep coming back to that blue cup and the way Maya paused before she answered.\n\n## Next time\n\n- [x] Listen to the crossing again\n- [ ] Ask Maya about the first morning she opened the stall alone",
+        ),
+    ];
+    for (id, days, emoji, title, tags, source) in examples {
+        let mut doc = from_markdown(source);
+        doc.title = title.into();
+        doc.icon = Some(emoji.into());
+        if id == morning {
+            doc.blocks.insert(
+                3,
+                JournalBlock {
+                    id: new_id().to_string(),
+                    kind: "callout".into(),
+                    icon: Some("💡".into()),
+                    color: Some("amber".into()),
+                    content: vec![
+                        JournalSpan::plain("Listen alongside "),
+                        JournalSpan {
+                            text: "Saturday at the market".into(),
+                            page_id: Some(walk.to_string()),
+                            ..Default::default()
+                        },
+                        JournalSpan::plain(" and the "),
+                        JournalSpan {
+                            text: "Listening log".into(),
+                            page_id: Some(tape.to_string()),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            );
+        }
+        let refs = validate(&doc).map_err(invalid)?;
+        sqlx::query(
+            "INSERT INTO entries(id,user_id,document,body,tags,favorite,created_at,updated_at)
+            VALUES ($1,$2,$3,$4,$5,$6,now()-make_interval(days=>$7),now()-make_interval(days=>$7))",
+        )
+        .bind(id)
+        .bind(user)
+        .bind(DbJson(&doc))
+        .bind(to_markdown(&doc))
+        .bind(tags)
+        .bind(id == morning)
+        .bind(days)
+        .execute(&mut *db)
+        .await?;
+        for link in refs.links {
+            sqlx::query("INSERT INTO journal_links(user_id,source_id,target_id) VALUES ($1,$2,$3)")
+                .bind(user)
+                .bind(id)
+                .bind(link)
+                .execute(&mut *db)
+                .await?;
+        }
+    }
+    audit(db, Some(user), "demo.journal", morning).await
 }

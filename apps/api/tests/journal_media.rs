@@ -97,6 +97,26 @@ impl Api {
         (headers, bytes)
     }
 
+    async fn change(
+        &self,
+        user: &User,
+        method: &str,
+        path: &str,
+        body: Value,
+        status: u16,
+    ) -> Value {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/api/v1/journal/{path}"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", user.token))
+            .header("X-Lumina", "1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let (_, bytes) = self.request(request, status).await;
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
     async fn upload(&self, user: &User, mime: &str, body: Vec<u8>, status: u16) -> Value {
         let req = Request::post("/api/v1/journal/assets")
             .header(header::AUTHORIZATION, format!("Bearer {}", user.token))
@@ -153,6 +173,114 @@ fn document(asset: Uuid) -> Value {
     doc["cover_id"] = json!(asset);
     doc["blocks"][3]["asset_id"] = json!(asset.to_string().to_uppercase());
     doc
+}
+
+// Cross-module coverage for the public UI workflow, not direct fixture writes.
+#[tokio::test]
+async fn rich_pages_keep_owned_images_across_restore_and_export_until_purge() {
+    let api = Api::boot().await;
+    let owner = api.user().await;
+    let other = api.user().await;
+    let photo = api.asset(&owner).await;
+    let linked = Uuid::now_v7();
+    let id = Uuid::now_v7();
+    let path = format!("pages/{id}");
+    let target = api
+        .change(
+            &owner,
+            "POST",
+            "markdown",
+            json!({"markdown":"# Return trip\n\nTake the ferry."}),
+            200,
+        )
+        .await;
+    let write = |doc: Value, version: Option<i64>| json!({"document":doc,"tags":["ferry"],"favorite":false,"locked":false,"version":version});
+    api.change(
+        &owner,
+        "PUT",
+        &format!("pages/{linked}"),
+        write(target.clone(), None),
+        200,
+    )
+    .await;
+    let mut page = document(photo);
+    page["blocks"][1]["content"][2]["page_id"] = json!(linked);
+    let created = api
+        .change(&owner, "PUT", &path, write(page.clone(), None), 200)
+        .await;
+    assert_eq!(created["links"][0]["id"], json!(linked));
+    let mut renamed = target.clone();
+    renamed["title"] = json!("The evening crossing");
+    api.change(
+        &owner,
+        "PUT",
+        &format!("pages/{linked}"),
+        write(renamed, Some(1)),
+        200,
+    )
+    .await;
+    let (_, bytes) = api
+        .get(&owner, &format!("/journal/{path}/export?format=md"), 200)
+        .await;
+    assert!(String::from_utf8_lossy(&bytes).contains(&format!(
+        "[The evening crossing](lumina://journal/{linked})"
+    )));
+    let read = |field: &str| format!("/journal/{path}/{field}");
+    let get_photo = format!("/journal/assets/{photo}");
+    api.get(&other, &read("export?format=zip"), 404).await;
+    api.get(&other, &get_photo, 404).await;
+    api.change(&owner, "PUT", &path, write(target, Some(1)), 200)
+        .await;
+    let (_, bytes) = api.get(&owner, &read("history"), 200).await;
+    let history: Value = serde_json::from_slice(&bytes).unwrap();
+    let revision = history["items"][0]["id"].as_str().unwrap();
+    let restored = api
+        .change(
+            &owner,
+            "POST",
+            &format!("{path}/history/{revision}"),
+            json!({"version":2}),
+            200,
+        )
+        .await;
+    assert_eq!(restored["document"]["cover_id"], json!(photo));
+    assert_eq!(restored["document"]["blocks"][4]["kind"], "table");
+    let (_, data) = api.get(&owner, &read("export?format=zip"), 200).await;
+    let mut archive = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+    assert_eq!(
+        archive.len(),
+        2,
+        "a cover reused in the page should only be exported once"
+    );
+    let mut image = vec![];
+    archive
+        .by_name(&format!("assets/{photo}.png"))
+        .unwrap()
+        .read_to_end(&mut image)
+        .unwrap();
+    assert_eq!(
+        image.as_slice(),
+        api.get(&owner, &get_photo, 200).await.1.as_ref()
+    );
+    api.change(
+        &owner,
+        "DELETE",
+        &format!("{path}?version=3"),
+        Value::Null,
+        200,
+    )
+    .await;
+    api.get(&owner, &read("export?format=zip"), 404).await;
+    api.get(&owner, &get_photo, 200).await;
+    api.change(
+        &owner,
+        "DELETE",
+        &format!("{path}/purge?version=4"),
+        Value::Null,
+        200,
+    )
+    .await;
+    api.get(&owner, &get_photo, 404).await;
 }
 
 #[tokio::test]

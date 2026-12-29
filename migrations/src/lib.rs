@@ -4,7 +4,33 @@ pub struct Migrator;
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(Foundation), Box::new(JournalPages)]
+        vec![
+            Box::new(Foundation),
+            Box::new(JournalPages),
+            Box::new(JournalPreviews),
+        ]
+    }
+}
+
+struct JournalPreviews;
+impl MigrationName for JournalPreviews {
+    fn name(&self) -> &str {
+        "m20261230_000003_journal_previews"
+    }
+}
+#[async_trait::async_trait]
+impl MigrationTrait for JournalPreviews {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.get_connection()
+            .execute_unprepared(include_str!("journal_previews.sql"))
+            .await?;
+        Ok(())
+    }
+    async fn down(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.get_connection().execute_unprepared(
+            "ALTER TABLE entries DROP COLUMN journal_preview; DROP FUNCTION journal_text(jsonb);"
+        ).await?;
+        Ok(())
     }
 }
 

@@ -2,6 +2,12 @@
 
 Each private entry is one editable page. Multiple pages can share a day. Keep mood as one separate check-in per user-local date. The timeline sorts by creation time, groups by the profile's IANA timezone, and searches the entire archive by title, body or tag. Do not flatten the creation instant into a date on receipt.
 
+## Moving from Markdown
+
+Apply the additive migrations before deploying the new API and workers. The backfill converts up to 50 old entries per pass, and opening an unconverted entry converts it immediately. The previous source is kept in original_markdown. Old clients can still read the Markdown list, but a write to an upgraded document returns a conflict. Keep the new server in place when rolling back either client.
+
+The timeline reads a generated title, icon and excerpt without loading full document JSON. The cover and inline images are private assets. Uploads are normalized to PNG, with limits of 10 MiB, 8,192 pixels per side and 16 megapixels. New uploads must be attached to a saved page or template within 24 hours. Removing an image keeps it available to any surviving copy or revision. Once a page is permanently removed, any remaining exclusive image keys are queued for deletion. The storage worker retries failed cleanup.
+
 ## Document version 1
 
 The Rust types in `crates/contracts/src/journal.rs` define the wire model. Swift is generated from OpenAPI. A document contains title, optional emoji icon, optional cover_id and vertical position cover_y (0 to 100, default 50), font (serif, sans, mono), text_size (small, normal, large), wide (default false), and ordered blocks. Format version 1 is separate from the page's optimistic concurrency version. A blank title displays as Untitled. The first meaningful edit creates the page.

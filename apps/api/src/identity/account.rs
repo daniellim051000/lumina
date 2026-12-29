@@ -224,7 +224,7 @@ pub async fn export(a: Actor, State(ctx): State<AppContext>) -> ApiResult<Respon
         ),
         (
             "entries",
-            "SELECT to_jsonb(e) FROM entries e WHERE user_id=$1",
+            "SELECT to_jsonb(e)-'journal_preview' FROM entries e WHERE user_id=$1",
         ),
         (
             "journal_revisions",
