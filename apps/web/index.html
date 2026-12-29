@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Lumina · Daily planner</title>
+    <link rel="icon" href="assets/lumina.svg" />
+    <script>
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("lumina.theme") || "system";
+      } catch {}
+    </script>
+    <link data-trunk rel="css" href="style.css" />
+    <link data-trunk rel="copy-dir" href="assets" />
+    <script type="module" src="./assets/client.js"></script>
+    <link data-trunk rel="rust" data-wasm-opt="0" />
+  </head>
+  <body>
+    <noscript>Lumina needs JavaScript to open your planner.</noscript>
+  </body>
+</html>
