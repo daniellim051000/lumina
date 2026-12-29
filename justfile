@@ -73,5 +73,12 @@ test: build-api
 observability:
     docker compose --env-file .env -f infrastructure/local.yaml --profile observability up -d telemetry
 
+journey: build-api
+    cd apps/api && ../../target/debug/lumina-api db migrate -e test
+    cargo test --workspace --all-features --locked --test journey -- --ignored
+
+restore-test:
+    bash infrastructure/restore-test.sh
+
 down:
     if [[ "${LUMINA_NATIVE:-0}" = 1 ]]; then bash infrastructure/native.sh stop; else docker compose --env-file .env -f infrastructure/local.yaml --profile observability down; fi

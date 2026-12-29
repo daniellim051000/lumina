@@ -37,6 +37,8 @@ jobs:
       - run: cd apps/api && ../../target/debug/lumina-api db migrate -e test
       - run: psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/tests/constraints.sql
       - run: cargo test --workspace --all-features --locked
+      - run: cargo test --locked --workspace --all-features --test journey -- --ignored
+      - run: bash infrastructure/restore-test.sh
       - name: Smoke test isolated API
         run: |
           cd apps/api
