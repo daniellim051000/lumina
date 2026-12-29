@@ -617,7 +617,7 @@ extension API {
     public func revokeDevice(id: String) async throws -> OkResult {
         try JSONDecoder().decode(OkResult.self, from: try await request("DELETE", "/me/devices/\(id)"))
     }
-    public func changeEmail(_ body: EmailInput) async throws -> OkResult {
+    public func changeEmail(_ body: Credentials) async throws -> OkResult {
         try JSONDecoder().decode(OkResult.self, from: try await request("POST", "/me/email", data: try JSONEncoder().encode(body)))
     }
     public func exportData() async throws -> Data {

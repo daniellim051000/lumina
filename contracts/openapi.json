@@ -2319,7 +2319,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmailInput"
+                "$ref": "#/components/schemas/Credentials"
               }
             }
           },

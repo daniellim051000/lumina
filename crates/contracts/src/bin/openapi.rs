@@ -56,7 +56,7 @@ fn main() {
         profile get "/me" () => Profile;
         updateProfile put "/me" Preferences => Profile;
         updatePassword post "/me/password" PasswordChange => OkResult;
-        changeEmail post "/me/email" EmailInput => OkResult;
+        changeEmail post "/me/email" Credentials => OkResult;
         devices get "/me/devices" () => Devices;
         revokeDevice delete "/me/devices/{id}" () => OkResult;
         closeAccount post "/me/delete" Confirm => OkResult;
