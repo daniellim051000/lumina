@@ -270,12 +270,249 @@ public struct Invitations: Codable, Equatable, Sendable {
     }
 }
 
+public struct JournalAsset: Codable, Equatable, Sendable, Identifiable {
+    public var height: Int
+    public var id: String
+    public var width: Int
+    public init(height: Int, id: String, width: Int) {
+        self.height = height
+        self.id = id
+        self.width = width
+    }
+}
+
+public struct JournalBlock: Codable, Equatable, Sendable, Identifiable {
+    public var align: String?
+    public var alt: String?
+    public var asset_id: String?
+    public var checked: Bool?
+    public var children: [JournalBlock]
+    public var collapsed: Bool?
+    public var color: String?
+    public var content: [JournalSpan]
+    public var icon: String?
+    public var id: String
+    public var kind: String
+    public var language: String?
+    public var width: Int?
+    public init(align: String? = nil, alt: String? = nil, asset_id: String? = nil, checked: Bool? = nil, children: [JournalBlock], collapsed: Bool? = nil, color: String? = nil, content: [JournalSpan], icon: String? = nil, id: String, kind: String, language: String? = nil, width: Int? = nil) {
+        self.align = align
+        self.alt = alt
+        self.asset_id = asset_id
+        self.checked = checked
+        self.children = children
+        self.collapsed = collapsed
+        self.color = color
+        self.content = content
+        self.icon = icon
+        self.id = id
+        self.kind = kind
+        self.language = language
+        self.width = width
+    }
+}
+
+public struct JournalDocument: Codable, Equatable, Sendable {
+    public var blocks: [JournalBlock]
+    public var cover_id: String?
+    public var cover_y: Int
+    public var font: String
+    public var icon: String?
+    public var schema_version: Int
+    public var text_size: String
+    public var title: String
+    public var wide: Bool
+    public init(blocks: [JournalBlock], cover_id: String? = nil, cover_y: Int, font: String, icon: String? = nil, schema_version: Int, text_size: String, title: String, wide: Bool) {
+        self.blocks = blocks
+        self.cover_id = cover_id
+        self.cover_y = cover_y
+        self.font = font
+        self.icon = icon
+        self.schema_version = schema_version
+        self.text_size = text_size
+        self.title = title
+        self.wide = wide
+    }
+}
+
+public struct JournalHistory: Codable, Equatable, Sendable {
+    public var items: [JournalRevision]
+    public var next_cursor: String?
+    public init(items: [JournalRevision], next_cursor: String? = nil) {
+        self.items = items
+        self.next_cursor = next_cursor
+    }
+}
+
+public struct JournalPage: Codable, Equatable, Sendable, Identifiable {
+    public var backlinks: [JournalReference]
+    public var created_at: String
+    public var deleted_at: String?
+    public var document: JournalDocument
+    public var favorite: Bool
+    public var id: String
+    public var links: [JournalReference]
+    public var locked: Bool
+    public var tags: [String]
+    public var updated_at: String
+    public var version: Int
+    public init(backlinks: [JournalReference], created_at: String, deleted_at: String? = nil, document: JournalDocument, favorite: Bool, id: String, links: [JournalReference], locked: Bool, tags: [String], updated_at: String, version: Int) {
+        self.backlinks = backlinks
+        self.created_at = created_at
+        self.deleted_at = deleted_at
+        self.document = document
+        self.favorite = favorite
+        self.id = id
+        self.links = links
+        self.locked = locked
+        self.tags = tags
+        self.updated_at = updated_at
+        self.version = version
+    }
+}
+
+public struct JournalReference: Codable, Equatable, Sendable, Identifiable {
+    public var icon: String?
+    public var id: String
+    public var title: String
+    public init(icon: String? = nil, id: String, title: String) {
+        self.icon = icon
+        self.id = id
+        self.title = title
+    }
+}
+
+public struct JournalRevision: Codable, Equatable, Sendable, Identifiable {
+    public var created_at: String
+    public var id: String
+    public var title: String
+    public var version: Int
+    public init(created_at: String, id: String, title: String, version: Int) {
+        self.created_at = created_at
+        self.id = id
+        self.title = title
+        self.version = version
+    }
+}
+
+public struct JournalSpan: Codable, Equatable, Sendable {
+    public var color: String?
+    public var highlight: String?
+    public var href: String?
+    public var marks: [String]
+    public var page_id: String?
+    public var text: String
+    public init(color: String? = nil, highlight: String? = nil, href: String? = nil, marks: [String], page_id: String? = nil, text: String) {
+        self.color = color
+        self.highlight = highlight
+        self.href = href
+        self.marks = marks
+        self.page_id = page_id
+        self.text = text
+    }
+}
+
+public struct JournalSummaries: Codable, Equatable, Sendable {
+    public var items: [JournalSummary]
+    public var next_cursor: String?
+    public init(items: [JournalSummary], next_cursor: String? = nil) {
+        self.items = items
+        self.next_cursor = next_cursor
+    }
+}
+
+public struct JournalSummary: Codable, Equatable, Sendable, Identifiable {
+    public var created_at: String
+    public var deleted_at: String?
+    public var excerpt: String
+    public var favorite: Bool
+    public var icon: String?
+    public var id: String
+    public var locked: Bool
+    public var tags: [String]
+    public var title: String
+    public var updated_at: String
+    public var version: Int
+    public init(created_at: String, deleted_at: String? = nil, excerpt: String, favorite: Bool, icon: String? = nil, id: String, locked: Bool, tags: [String], title: String, updated_at: String, version: Int) {
+        self.created_at = created_at
+        self.deleted_at = deleted_at
+        self.excerpt = excerpt
+        self.favorite = favorite
+        self.icon = icon
+        self.id = id
+        self.locked = locked
+        self.tags = tags
+        self.title = title
+        self.updated_at = updated_at
+        self.version = version
+    }
+}
+
+public struct JournalTemplate: Codable, Equatable, Sendable, Identifiable {
+    public var built_in: Bool
+    public var document: JournalDocument
+    public var id: String
+    public var name: String
+    public var tags: [String]
+    public var version: Int
+    public init(built_in: Bool, document: JournalDocument, id: String, name: String, tags: [String], version: Int) {
+        self.built_in = built_in
+        self.document = document
+        self.id = id
+        self.name = name
+        self.tags = tags
+        self.version = version
+    }
+}
+
+public struct JournalTemplateInput: Codable, Equatable, Sendable {
+    public var document: JournalDocument
+    public var name: String
+    public var tags: [String]
+    public var version: Int?
+    public init(document: JournalDocument, name: String, tags: [String], version: Int? = nil) {
+        self.document = document
+        self.name = name
+        self.tags = tags
+        self.version = version
+    }
+}
+
+public struct JournalTemplates: Codable, Equatable, Sendable {
+    public var items: [JournalTemplate]
+    public init(items: [JournalTemplate]) {
+        self.items = items
+    }
+}
+
+public struct JournalWrite: Codable, Equatable, Sendable {
+    public var document: JournalDocument
+    public var favorite: Bool
+    public var locked: Bool
+    public var tags: [String]
+    public var version: Int?
+    public init(document: JournalDocument, favorite: Bool, locked: Bool, tags: [String], version: Int? = nil) {
+        self.document = document
+        self.favorite = favorite
+        self.locked = locked
+        self.tags = tags
+        self.version = version
+    }
+}
+
 public struct Login: Codable, Equatable, Sendable {
     public var bearer: String?
     public var user: Profile
     public init(bearer: String? = nil, user: Profile) {
         self.bearer = bearer
         self.user = user
+    }
+}
+
+public struct MarkdownInput: Codable, Equatable, Sendable {
+    public var markdown: String
+    public init(markdown: String) {
+        self.markdown = markdown
     }
 }
 
@@ -529,6 +766,13 @@ public struct TextInput: Codable, Equatable, Sendable {
     }
 }
 
+public struct Version: Codable, Equatable, Sendable {
+    public var version: Int
+    public init(version: Int) {
+        self.version = version
+    }
+}
+
 extension API {
     public func deviceLogin(_ body: Credentials) async throws -> Login {
         try JSONDecoder().decode(Login.self, from: try await request("POST", "/auth/device", data: try JSONEncoder().encode(body)))
@@ -592,6 +836,54 @@ extension API {
     }
     public func addEntry(_ body: EntryInput) async throws -> Entry {
         try JSONDecoder().decode(Entry.self, from: try await request("POST", "/journal", data: try JSONEncoder().encode(body)))
+    }
+    public func uploadJournalAsset(_ body: Data, mime: String) async throws -> JournalAsset {
+        try JSONDecoder().decode(JournalAsset.self, from: try await request("POST", "/journal/assets", data: body, mime: mime))
+    }
+    public func journalAsset(id: String) async throws -> Data {
+        try await request("GET", "/journal/assets/\(id)")
+    }
+    public func parseJournalMarkdown(_ body: MarkdownInput) async throws -> JournalDocument {
+        try JSONDecoder().decode(JournalDocument.self, from: try await request("POST", "/journal/markdown", data: try JSONEncoder().encode(body)))
+    }
+    public func journalPages(cursor: String? = nil, q: String? = nil, view: String? = nil) async throws -> JournalSummaries {
+        try JSONDecoder().decode(JournalSummaries.self, from: try await request("GET", "/journal/pages", query: ["cursor": cursor, "q": q, "view": view]))
+    }
+    public func trashJournalPage(id: String, version: Int) async throws -> OkResult {
+        try JSONDecoder().decode(OkResult.self, from: try await request("DELETE", "/journal/pages/\(id)", query: ["version": String(version)]))
+    }
+    public func journalPage(id: String) async throws -> JournalPage {
+        try JSONDecoder().decode(JournalPage.self, from: try await request("GET", "/journal/pages/\(id)"))
+    }
+    public func saveJournalPage(id: String, _ body: JournalWrite) async throws -> JournalPage {
+        try JSONDecoder().decode(JournalPage.self, from: try await request("PUT", "/journal/pages/\(id)", data: try JSONEncoder().encode(body)))
+    }
+    public func exportJournalPage(id: String, format: String? = nil) async throws -> Data {
+        try await request("GET", "/journal/pages/\(id)/export", query: ["format": format])
+    }
+    public func journalHistory(id: String, cursor: String? = nil) async throws -> JournalHistory {
+        try JSONDecoder().decode(JournalHistory.self, from: try await request("GET", "/journal/pages/\(id)/history", query: ["cursor": cursor]))
+    }
+    public func journalRevision(id: String, revision: String) async throws -> JournalWrite {
+        try JSONDecoder().decode(JournalWrite.self, from: try await request("GET", "/journal/pages/\(id)/history/\(revision)"))
+    }
+    public func restoreJournalRevision(id: String, revision: String, _ body: Version) async throws -> JournalPage {
+        try JSONDecoder().decode(JournalPage.self, from: try await request("POST", "/journal/pages/\(id)/history/\(revision)", data: try JSONEncoder().encode(body)))
+    }
+    public func purgeJournalPage(id: String, version: Int) async throws -> OkResult {
+        try JSONDecoder().decode(OkResult.self, from: try await request("DELETE", "/journal/pages/\(id)/purge", query: ["version": String(version)]))
+    }
+    public func restoreJournalPage(id: String, _ body: Version) async throws -> JournalPage {
+        try JSONDecoder().decode(JournalPage.self, from: try await request("POST", "/journal/pages/\(id)/restore", data: try JSONEncoder().encode(body)))
+    }
+    public func journalTemplates() async throws -> JournalTemplates {
+        try JSONDecoder().decode(JournalTemplates.self, from: try await request("GET", "/journal/templates"))
+    }
+    public func deleteJournalTemplate(id: String, version: Int) async throws -> OkResult {
+        try JSONDecoder().decode(OkResult.self, from: try await request("DELETE", "/journal/templates/\(id)", query: ["version": String(version)]))
+    }
+    public func saveJournalTemplate(id: String, _ body: JournalTemplateInput) async throws -> JournalTemplate {
+        try JSONDecoder().decode(JournalTemplate.self, from: try await request("PUT", "/journal/templates/\(id)", data: try JSONEncoder().encode(body)))
     }
     public func deleteEntry(id: String, version: Int) async throws -> OkResult {
         try JSONDecoder().decode(OkResult.self, from: try await request("DELETE", "/journal/\(id)", query: ["version": String(version)]))

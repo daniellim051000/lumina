@@ -36,6 +36,7 @@ jobs:
       - run: cargo build --locked -p lumina-api
       - run: cd apps/api && ../../target/debug/lumina-api db migrate -e test
       - run: psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/tests/constraints.sql
+      - run: psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/tests/journal.sql
       - run: cargo test --workspace --all-features --locked
       - run: cargo test --locked --workspace --all-features --test journey -- --ignored
       - run: bash infrastructure/restore-test.sh

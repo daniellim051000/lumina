@@ -35,7 +35,8 @@ url = "2"
 
 standardwebhooks = "1.4.2"
 email_address = "0.2"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+zip = { version = "9.10", default-features = false }
 
 [[bin]]
 name = "lumina-admit"

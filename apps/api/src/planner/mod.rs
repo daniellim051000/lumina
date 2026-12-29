@@ -34,10 +34,23 @@ pub fn routes() -> Router<AppContext> {
         .route("/focus/{id}/action", post(focus::action))
         .route("/focus/history", get(focus::history))
         .route("/journal", get(journal::list).post(journal::create))
+        .route("/journal/markdown", post(parse_journal))
         .route("/journal/{id}", put(journal::edit).delete(journal::delete))
         .route("/mood", put(journal::mood))
         .route("/insights", get(journal::insights))
         .route_layer(axum::middleware::map_response(problem_response))
+}
+
+async fn parse_journal(
+    _: Actor,
+    Json(input): Json<MarkdownInput>,
+) -> ApiResult<Json<JournalDocument>> {
+    if input.markdown.chars().count() > 100_000 || input.markdown.contains('\0') {
+        return Err(invalid("Import up to 100000 characters of Markdown."));
+    }
+    let doc = lumina_domain::journal::from_markdown(&input.markdown);
+    lumina_domain::journal::validate(&doc).map_err(invalid)?;
+    Ok(Json(doc))
 }
 
 // Axum extractor rejections otherwise return plain text and may echo input.

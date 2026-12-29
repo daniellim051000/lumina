@@ -76,6 +76,7 @@ check:
 test: build-api
     cd apps/api && ../../target/debug/lumina-api db migrate -e test
     PATH="$PATH:/opt/homebrew/opt/libpq/bin" psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/tests/constraints.sql
+    PATH="$PATH:/opt/homebrew/opt/libpq/bin" psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/tests/journal.sql
     cargo test --locked --workspace --all-features
 
 observability:

@@ -89,7 +89,7 @@ async fn deliver(
     template: &str,
     payload: &Value,
 ) -> Result<Option<String>, ()> {
-    if template == "delete_avatar" {
+    if is_object_cleanup(template) {
         let key = payload["key"].as_str().ok_or(())?;
         ctx.storage.delete(key.as_ref()).await.map_err(|_| ())?;
         return Ok(None);
@@ -190,7 +190,7 @@ async fn process(ctx: &AppContext) -> ApiResult<bool> {
     else {
         return Ok(false);
     };
-    let blocked = template != "delete_avatar"
+    let blocked = !is_object_cleanup(&template)
         && (suppressed
             || !current_code(&mut tx, &template, &to, &payload).await?
             || (ctx.environment.to_string() == "staging"
@@ -208,6 +208,10 @@ async fn process(ctx: &AppContext) -> ApiResult<bool> {
     record_attempt(&mut tx, id, &template, attempts, blocked, outcome).await?;
     tx.commit().await?;
     Ok(true)
+}
+
+fn is_object_cleanup(template: &str) -> bool {
+    matches!(template, "delete_avatar" | "delete_journal_asset")
 }
 
 async fn record_attempt(
@@ -231,7 +235,7 @@ async fn record_attempt(
             .execute(db)
             .await?;
         }
-        Err(()) if template != "delete_avatar" && (blocked || count >= 8) => {
+        Err(()) if !is_object_cleanup(template) && (blocked || count >= 8) => {
             sqlx::query("UPDATE outbox SET attempts=$2,failed_at=now(),payload='{}' WHERE id=$1")
                 .bind(id)
                 .bind(count)
@@ -247,7 +251,7 @@ async fn record_attempt(
                     outbox_id = %id,
                     attempts = count,
                     retry_seconds,
-                    "Avatar deletion repeatedly failed. Check object storage availability and delete permissions. Cleanup will retry."
+                    "Object deletion repeatedly failed. Check storage availability and delete permissions. Cleanup will retry."
                 );
             }
             sqlx::query(

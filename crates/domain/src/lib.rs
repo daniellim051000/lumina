@@ -2,6 +2,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 
+pub mod journal;
+
 pub const INVITE_LIMIT: i64 = 5;
 
 pub fn day_at(now: DateTime<Utc>, zone: &str) -> Option<NaiveDate> {

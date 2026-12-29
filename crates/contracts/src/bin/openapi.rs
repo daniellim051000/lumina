@@ -6,7 +6,7 @@ fn main() {
     let mut generator = SchemaSettings::openapi3().into_generator();
     let mut doc = json!({
         "openapi":"3.0.3",
-        "info":{"title":"Lumina","version":"1.0.0"},
+        "info":{"title":"Lumina","version":"1.1.0"},
         "servers":[{"url":"http://localhost:5150/api/v1"}],
         "components":{"securitySchemes":{
             "device":{"type":"http","scheme":"bearer"},
@@ -27,13 +27,16 @@ fn main() {
             for p in $path.split('/').filter(|s|s.starts_with('{')) {
                 params.push(json!({"name":p.trim_matches(['{','}']),"in":"path","required":true,"schema":{"type":"string"}}));
             }
-            if matches!(stringify!($name), "listTasks"|"listEntries"|"focusHistory") {
+            if matches!(stringify!($name), "listTasks"|"listEntries"|"focusHistory"|"journalPages"|"journalHistory") {
                 params.push(json!({"name":"cursor","in":"query","schema":{"type":"string"}}));
             }
-            if matches!(stringify!($name), "listEntries"|"listTasks") {
+            if matches!(stringify!($name), "listEntries"|"listTasks"|"journalPages") {
                 params.push(json!({"name":"q","in":"query","schema":{"type":"string"}}));
             }
-            if stringify!($method)=="delete" && matches!($path,"/tasks/{id}"|"/journal/{id}"|"/projects/{id}") {
+            if stringify!($name)=="journalPages" {
+                params.push(json!({"name":"view","in":"query","schema":{"type":"string","enum":["all","favorites","trash"]}}));
+            }
+            if stringify!($method)=="delete" && matches!($path,"/tasks/{id}"|"/journal/{id}"|"/projects/{id}"|"/journal/pages/{id}"|"/journal/pages/{id}/purge"|"/journal/templates/{id}") {
                 params.push(json!({"name":"version","in":"query","required":true,"schema":{"type":"integer","format":"int64"}}));
             }
             if $path.starts_with("/auth/") && $path!="/auth/logout" { op["security"]=json!([]); }
@@ -87,9 +90,40 @@ fn main() {
         addEntry post "/journal" EntryInput => Entry;
         editEntry put "/journal/{id}" EntryInput => Entry;
         deleteEntry delete "/journal/{id}" () => OkResult;
+        journalPages get "/journal/pages" () => JournalSummaries;
+        journalPage get "/journal/pages/{id}" () => JournalPage;
+        saveJournalPage put "/journal/pages/{id}" JournalWrite => JournalPage;
+        trashJournalPage delete "/journal/pages/{id}" () => OkResult;
+        restoreJournalPage post "/journal/pages/{id}/restore" Version => JournalPage;
+        purgeJournalPage delete "/journal/pages/{id}/purge" () => OkResult;
+        journalHistory get "/journal/pages/{id}/history" () => JournalHistory;
+        journalRevision get "/journal/pages/{id}/history/{revision}" () => JournalWrite;
+        restoreJournalRevision post "/journal/pages/{id}/history/{revision}" Version => JournalPage;
+        journalTemplates get "/journal/templates" () => JournalTemplates;
+        saveJournalTemplate put "/journal/templates/{id}" JournalTemplateInput => JournalTemplate;
+        deleteJournalTemplate delete "/journal/templates/{id}" () => OkResult;
+        parseJournalMarkdown post "/journal/markdown" MarkdownInput => JournalDocument;
         setMood put "/mood" Mood => Mood;
         insights get "/insights" () => Insights;
     }
+    // The upload and download endpoints carry binary data rather than JSON or data URLs.
+    let asset = generator.subschema_for::<JournalAsset>();
+    let binary = json!({"schema":{"type":"string","format":"binary"}});
+    let id =
+        json!({"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}});
+    doc["paths"]["/journal/assets"]["post"] = json!({
+        "operationId":"uploadJournalAsset",
+        "requestBody":{"required":true,"content":{"image/png":binary,"image/jpeg":binary,"image/webp":binary}},
+        "responses":{"200":{"description":"Private image","content":{"application/json":{"schema":asset}}}}
+    });
+    doc["paths"]["/journal/assets/{id}"]["get"] = json!({
+        "operationId":"journalAsset","parameters":[id],
+        "responses":{"200":{"description":"Private image","content":{"image/png":binary}}}
+    });
+    doc["paths"]["/journal/pages/{id}/export"]["get"] = json!({
+        "operationId":"exportJournalPage","parameters":[id,{"name":"format","in":"query","schema":{"type":"string","enum":["md","zip"]}}],
+        "responses":{"200":{"description":"Download","content":{"text/markdown":binary,"application/zip":binary}}}
+    });
     doc["paths"]["/events"]["get"] = json!({"operationId":"updates",
         "responses":{"200":{"description":"Invalidation events","content":{"text/event-stream":{"schema":{"type":"string","format":"binary"}}}}}});
     doc["paths"]["/me/avatar"]["put"] = json!({

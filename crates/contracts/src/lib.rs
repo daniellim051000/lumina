@@ -132,6 +132,9 @@ model!(FocusHistory {items:Vec<FocusSession>,next_cursor:Option<String>});
 model!(Entry {id:String,body:String,tags:Vec<String>,created_at:String,updated_at:String,version:i64});
 model!(Entries {items:Vec<Entry>,next_cursor:Option<String>});
 model!(EntryInput {body:String,tags:Vec<String>,version:Option<i64>});
+mod journal;
+pub use journal::*;
+
 model!(Mood {
     date: String,
     score: i32
