@@ -136,6 +136,25 @@ private final class TestTransport: URLProtocol {
         XCTAssertTrue(condition())
     }
 
+    func testStartupKeychainReadIsOffMainThreadAndDoesNotReplaceANewerSession() async throws {
+        let s = Store()
+        s.startSync { _ in
+            XCTAssertFalse(Thread.isMainThread)
+            Thread.sleep(forTimeInterval: 0.05)
+            return "old-session"
+        }
+        s.stopSync()
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertNil(s.api.token)
+        s.startSync { _ in
+            XCTAssertFalse(Thread.isMainThread)
+            return nil
+        }
+        try await waitFor { !s.loading }
+        XCTAssertNil(s.api.token)
+        s.stopSync()
+    }
+
     func testEventsDebounceReconnectAndCancel() async throws {
         let s = Store()
         s.api = service(59165)

@@ -77,11 +77,26 @@ enum Panel: Identifiable {
         snapshot?.cancel()
     }
 
-    func startSync() {
+    func startSync(
+        readCredential: @escaping @Sendable (URL) -> String? = { Credential(base: $0).read() }
+    ) {
         guard !started else { return }
-        if api.token == nil { api.token = Credential(base: api.base).read() }
         started = true
-        if api.token == nil { loading = false } else { beginSession() }
+        if api.token != nil {
+            beginSession()
+            return
+        }
+        let base = api.base
+        let generation = epoch
+        Task { [weak self] in
+            let token = await Task.detached { readCredential(base) }.value
+            guard let self, started, epoch == generation, api.base == base, api.token == nil else { return }
+            if let token {
+                api.token = token  // The API observer starts synchronization.
+            } else {
+                loading = false
+            }
+        }
     }
 
     private func beginSession() {
@@ -208,7 +223,10 @@ enum Panel: Identifiable {
     func login(_ credentials: Credentials) async throws {
         let login = try await api.deviceLogin(credentials)
         guard let token = login.bearer else { throw ServiceErrorLocal("Missing device credential.") }
-        do { try Credential(base: api.base).save(token) } catch {
+        let base = api.base
+        do {
+            try await Task.detached { try Credential(base: base).save(token) }.value
+        } catch {
             var failed = api
             failed.token = token
             _ = try? await failed.logout()

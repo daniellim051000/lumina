@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Security
 
 public struct ServiceError: LocalizedError {
@@ -69,6 +70,11 @@ public struct Credential {
     }
     public func read() -> String? {
         var q = key
+        // Automatic restoration must not prompt before the window is visible.
+        // If user interaction is needed, use the regular sign-in screen.
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        q[kSecUseAuthenticationContext as String] = context
         q[kSecReturnData as String] = true
         var value: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess, let data = value as? Data else {
