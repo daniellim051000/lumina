@@ -1,0 +1,184 @@
+import LuminaCore
+import SwiftUI
+import XCTest
+
+@testable import LuminaMac
+
+@MainActor final class RenderTests: XCTestCase {
+    func fixture() -> Store {
+        let s = Store()
+        s.loading = false
+        s.loaded = true
+        s.user = Profile(
+            email: "demo@lumina.test", id: "fixture", name: "Avery Lin", notifications: false, onboarded: true,
+            theme: "system", timezone: "Asia/Kuala_Lumpur", version: 1, week_start: 1)
+        s.projects = [
+            Project(
+                color: "#327D70", id: "studio", members: [], name: "Northstar Studio", owner_id: "fixture",
+                version: 1),
+            Project(
+                color: "#AE7446", id: "house", members: [], name: "Summer retreat", owner_id: "fixture", version: 1
+            ),
+            Project(
+                color: "#8274AE", id: "reading", members: [], name: "Book club", owner_id: "fixture", version: 1),
+        ]
+        let names = [
+            "Refine the welcome sequence", "Review Maya’s research notes", "Pick up film from the lab",
+            "Book the train to Ipoh", "Read the last chapter of The Waves", "Send the design brief",
+            "Plan the morning walk",
+        ]
+        for (index, title) in names.enumerated() {
+            s.tasks.append(
+                .init(
+                    completed: index >= 5, created_by: "fixture", id: String(index),
+                    labels: [["Design", "Research", "Errands", "Travel", "Reading", "Planning", "Health"][index]],
+                    notes: "", priority: index < 2 ? index + 1 : 0,
+                    project_id: ["studio", "studio", nil, "house", "reading", "studio", nil][index],
+                    recurrence: "none", scheduled_on: s.today, title: title, version: 1))
+        }
+        s.days = [.init(completed: 2, date: s.today, focus_seconds: 1500, mood: 7, sessions: 1)]
+        s.focus = Focus(
+            cycle: 1, server_time: "2026-10-01T06:00:00Z",
+            settings: .init(
+                presets: [
+                    .init(
+                        interval: 4, long_seconds: 900, name: "Classic · 25 minutes", short_seconds: 300,
+                        work_seconds: 1500)
+                ], selected: 0, version: 1))
+        s.focusTask = "0"
+        return s
+    }
+
+    func testDraftIsolationAndCountdown() async throws {
+        let s = fixture()
+        defer { UserDefaults.standard.removeObject(forKey: "drafts.fixture") }
+        let draft = s.tasks[0].input
+        s.saveDraft("task", draft)
+        XCTAssertEqual(s.draft("task", as: TaskInput.self), draft)
+        s.user?.id = "other"
+        XCTAssertNil(s.draft("task", as: TaskInput.self))
+        let base = try XCTUnwrap(instant("2026-10-01T06:00:00.123Z"))
+        s.focus?.session = .init(
+            duration_seconds: 1500, ends_at: "2026-10-01T06:25:00Z", id: "session", kind: "work",
+            remaining_seconds: 1300, started_at: "2026-10-01T06:00:00Z", status: "active", version: 1)
+        s.clockOffset = 30
+        XCTAssertEqual(s.remaining(base), 1470)
+        XCTAssertEqual(s.remaining(base.addingTimeInterval(1550)), 0)
+        s.focus?.session?.status = "paused"
+        XCTAssertEqual(s.remaining(base), 1300)
+        XCTAssertEqual(extractedCode("https://example.test/#verify=aa%2Bbb"), "aa+bb")
+    }
+
+    func testEditors() async throws {
+        _ = NSApplication.shared
+        let store = fixture()
+        defer { UserDefaults.standard.removeObject(forKey: "drafts.fixture") }
+        let views = [
+            AnyView(TaskEditor(original: nil)), AnyView(JournalEditor(original: nil)), AnyView(AccountView()),
+            AnyView(ProjectEditor(project: store.projects.first)), AnyView(PresetsView()),
+        ]
+        for (index, view) in views.enumerated() {
+            let host = NSHostingView(rootView: view.environment(store).frame(width: 540, height: 570))
+            host.frame = NSRect(x: 0, y: 0, width: 540, height: 570)
+            let window = NSWindow(
+                contentRect: host.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(120))
+            host.layoutSubtreeIfNeeded()
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            XCTAssertGreaterThan(data.count, 10000)
+            if let dir = ProcessInfo.processInfo.environment["LUMINA_REVIEW"] {
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("Editor-\(index).png"))
+            }
+            window.close()
+        }
+    }
+
+    func testLocalDemo() async throws {
+        guard let password = ProcessInfo.processInfo.environment["LUMINA_DEMO_PASSWORD"] else {
+            throw XCTSkip("Set LUMINA_DEMO_PASSWORD to run against the seeded development API.")
+        }
+        let defaults = UserDefaults.standard
+        let theme = defaults.string(forKey: "appearance")
+        let id = defaults.string(forKey: "signedInID")
+        defer {
+            defaults.set(theme, forKey: "appearance")
+            defaults.set(id, forKey: "signedInID")
+        }
+        let s = Store()
+        let login = try await s.api.deviceLogin(.init(email: "demo@lumina.test", password: password))
+        s.api.token = try XCTUnwrap(login.bearer)
+        let service = s.api
+        do {
+            await s.refresh()
+            XCTAssertTrue(s.loaded)
+            XCTAssertEqual(s.days.count, 30)
+            XCTAssertFalse(s.tasks.isEmpty)
+            XCTAssertFalse(s.projects.isEmpty)
+            XCTAssertFalse(s.entries.isEmpty)
+            XCTAssertNotNil(s.preset)
+            _ = try await service.devices()
+            _ = try await service.listInvites()
+            if let first = s.tasks.first { _ = try await service.comments(id: first.id) }
+            s.loading = false
+            if let dir = ProcessInfo.processInfo.environment["LUMINA_REVIEW"] {
+                _ = NSApplication.shared
+                for mode in ["light", "dark"] {
+                    s.theme = mode
+                    try await render(s, mode: mode, page: "Integrated", dir: dir)
+                }
+            }
+        } catch {
+            _ = try? await service.logout()
+            throw error
+        }
+        let response = try await service.logout()
+        XCTAssertTrue(response.ok)
+    }
+
+    func testShell() async throws {
+        _ = NSApplication.shared
+        let dir = ProcessInfo.processInfo.environment["LUMINA_REVIEW"]
+        for mode in ["light", "dark"] {
+            for page in ["Today", "Login", "Narrow", "Offline", "Focus", "Journal", "Insights"] {
+                let s = fixture()
+                s.theme = mode
+                if page == "Login" { s.user = nil }
+                if page == "Narrow" { s.tasks[0].title = String(repeating: "Very long project title ", count: 8) }
+                if page == "Offline" {
+                    s.syncError = "Unable to sync. Your open drafts stay on this Mac."
+                    s.tasks = []
+                }
+                if ["Focus", "Journal", "Insights"].contains(page) { s.page = page }
+                try await render(s, mode: mode, page: page, dir: dir)
+            }
+        }
+    }
+    private func render(_ s: Store, mode: String, page: String, dir: String?) async throws {
+        let size = NSSize(width: page == "Narrow" ? 590 : 1280, height: 840)
+        let view = Shell().environment(s).environment(\.colorScheme, mode == "dark" ? .dark : .light)
+            .frame(width: size.width, height: size.height)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: .init(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: mode == "dark" ? .darkAqua : .aqua)
+        window.contentView = host
+        window.displayIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        XCTAssertGreaterThan(data.count, 10000)
+        if let dir {
+            try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(page)-\(mode).png"))
+        }
+        window.close()
+    }
+}
