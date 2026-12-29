@@ -108,7 +108,7 @@ private final class TestTransport: URLProtocol {
                 body =
                     #"{"items":[{"id":"returned","created_by":"fixture-sync","completed":false,"title":"Book tickets","notes":"travel","labels":["weekend"],"priority":1,"recurrence":"none","version":3}],"next_cursor":null}"#
             }
-        case "/api/v1/journal", "/api/v1/focus/history": body = #"{"items":[]}"#
+        case "/api/v1/journal/pages", "/api/v1/journal/templates", "/api/v1/focus/history": body = #"{"items":[]}"#
         default:
             XCTFail("Unexpected operation")
             return
