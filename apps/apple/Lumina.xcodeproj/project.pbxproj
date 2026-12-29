@@ -113,6 +113,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 855479E1BD8EAFB0836A8656 /* Build configuration list for PBXNativeTarget "Lumina" */;
 			buildPhases = (
+				F729EADDFF8337B25EDA42EE /* Validate Release API address */,
 				6262431BEE542B06C4F27B45 /* Sources */,
 				0CC3D619E7C5055C50F721DD /* Frameworks */,
 				B6CC280DA606CFE67F7A4402 /* Resources */,
@@ -173,6 +174,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		F729EADDFF8337B25EDA42EE /* Validate Release API address */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Tools/verify-release.sh",
+			);
+			name = "Validate Release API address";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$CONFIGURATION\" = \"Release\" ]; then\n    /bin/bash \"$SRCROOT/Tools/verify-release.sh\"\nfi";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		6262431BEE542B06C4F27B45 /* Sources */ = {
@@ -285,7 +310,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				LUMINA_API_URL = "http://localhost:5150/api/v1";
+				LUMINA_API_URL = "";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.lumina.mac;

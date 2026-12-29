@@ -15,6 +15,7 @@ struct AccountView: View {
     @State var current = ""
     @State var password = ""
     @State var email = ""
+    @State var emailPassword = ""
     @State var feedback = ""
     @State var category = "feedback"
     @State var confirm = false
@@ -71,17 +72,21 @@ struct AccountView: View {
             } else if section == "Security" {
                 Section("Email address") {
                     Text(s.user?.email ?? "")
-                    TextField("New address", text: $email)
+                    TextField("New address", text: $email).textContentType(.emailAddress)
+                    SecureField("Current password", text: $emailPassword).textContentType(.password)
                     Button("Enter verification code…") {
                         s.code = ""
                         s.panel = .verify
                     }
                     Button("Send verification code") {
                         s.perform {
-                            _ = try await s.api.changeEmail(.init(email: email))
+                            _ = try await s.api.changeEmail(.init(email: email, password: emailPassword))
+                            emailPassword = ""
                             s.notice = "Verification requested."
                         }
-                    }.disabled(email.isEmpty)
+                    }.disabled(
+                        email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || emailPassword.isEmpty
+                            || s.busy)
                 }
                 Section("Change password") {
                     SecureField("Current password", text: $current)

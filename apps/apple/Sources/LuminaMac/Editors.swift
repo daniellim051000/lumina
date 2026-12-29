@@ -75,8 +75,9 @@ struct TaskEditor: View {
                     ) { Text($0.title).tag(Optional($0.id)) }
                 }
                 Picker("Priority", selection: $input.priority) {
-                    ForEach(Array(["None", "Urgent", "High", "Medium", "Low"].enumerated()), id: \.offset) {
-                        i, n in Text(n).tag(i)
+                    Text("None").tag(0)
+                    ForEach(TaskPriority.allCases, id: \.rawValue) { priority in
+                        Text(priority.label).tag(priority.rawValue)
                     }
                 }
                 TextField("Labels (comma-separated)", text: $labelText).onChange(of: labelText) {
@@ -147,17 +148,13 @@ struct TaskEditor: View {
             labelText = input.labels.joined(separator: ", ")
             ready = true
             titleActive = original == nil
-            if let t = original {
-                while !Task.isCancelled {
-                    do {
-                        let latest = try await s.api.comments(id: t.id)
-                        if !Task.isCancelled { comments = latest.items }
-                    } catch {
-                        if !Task.isCancelled { s.handle(error) }
-                        break
-                    }
-                    try? await Task.sleep(for: .seconds(6))
-                }
+        }.task(id: s.revision) {
+            guard let t = original else { return }
+            do {
+                let latest = try await s.api.comments(id: t.id)
+                if !Task.isCancelled { comments = latest.items }
+            } catch {
+                if !Task.isCancelled { s.handle(error) }
             }
         }.onChange(of: input) { if ready { s.saveDraft(key, input == original?.input ? nil : input) } }
             .confirmationDialog("Delete this task?", isPresented: $confirm) {

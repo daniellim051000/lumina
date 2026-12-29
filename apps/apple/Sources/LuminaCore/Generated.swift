@@ -554,8 +554,8 @@ extension API {
     public func avatar(id: String) async throws -> Data {
         try await request("GET", "/avatars/\(id)")
     }
-    public func updates() async throws -> Data {
-        try await request("GET", "/events")
+    public func updates(onRefresh: @Sendable () async -> Void) async throws {
+        try await eventStream("/events", onRefresh: onRefresh)
     }
     public func feedback(_ body: FeedbackInput) async throws -> IdResult {
         try JSONDecoder().decode(IdResult.self, from: try await request("POST", "/feedback", data: try JSONEncoder().encode(body)))

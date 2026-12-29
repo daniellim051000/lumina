@@ -1,6 +1,37 @@
 import LuminaCore
 import SwiftUI
 
+enum AppEndpoint {
+    static func resolve(_ setting: String?, release: Bool) -> URL? {
+        let value = setting?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if value.isEmpty && !release { return URL(string: "http://localhost:5150/api/v1") }
+        guard let parts = URLComponents(string: value),
+            let host = parts.host?.lowercased(), !host.isEmpty,
+            parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
+            parts.path == "/api/v1"
+        else { return nil }
+        let name = host.trimmingCharacters(in: CharacterSet(charactersIn: ".[]"))
+        let local =
+            ["localhost", "0.0.0.0", "::", "::1"].contains(name) || name.hasSuffix(".localhost")
+            || name.hasPrefix("127.")
+        if release && local { return nil }
+        guard parts.scheme == "https" || (!release && local && parts.scheme == "http") else { return nil }
+        return parts.url
+    }
+    static var current: URL? {
+        #if SWIFT_PACKAGE
+            let setting = ProcessInfo.processInfo.environment["LUMINA_API_URL"]
+        #else
+            let setting = Bundle.main.object(forInfoDictionaryKey: "LuminaAPI") as? String
+        #endif
+        #if DEBUG
+            return resolve(setting, release: false)
+        #else
+            return resolve(setting, release: true)
+        #endif
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -10,12 +41,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main struct LuminaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var store = Store()
+    private let endpoint = AppEndpoint.current
     @Environment(\.openWindow) var openWindow
     var body: some Scene {
         Window("Lumina", id: "planner") {
-            Shell().environment(store).preferredColorScheme(store.scheme)
-                .frame(minWidth: 560, minHeight: 480)
-                .onAppear { store.startSync() }
+            Group {
+                if let endpoint {
+                    Shell().environment(store).preferredColorScheme(store.scheme)
+                        .onAppear {
+                            if store.api.base != endpoint { store.api = API(base: endpoint) }
+                            store.startSync()
+                        }
+                } else {
+                    ContentUnavailableView(
+                        "Service address unavailable", systemImage: "network.slash",
+                        description: Text(
+                            "This build needs a hosted HTTPS API address. Contact your beta organizer for an updated build."
+                        ))
+                }
+            }.frame(minWidth: 560, minHeight: 480)
                 .onOpenURL { url in
                     guard let fragment = url.fragment else { return }
                     let parts = fragment.split(separator: "=", maxSplits: 1)
