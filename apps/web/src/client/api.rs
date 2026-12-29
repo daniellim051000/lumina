@@ -122,15 +122,24 @@ pub async fn upload(file: web_sys::File) -> Result {
     Ok(())
 }
 pub async fn export() -> Result {
-    let response = fetch("GET", "/me/export", None).await?;
+    download("/me/export", "lumina-export.json").await
+}
+pub async fn image(file: web_sys::File) -> Result<lumina_contracts::JournalAsset> {
+    decode(fetch("POST", "/journal/assets", Some(file.into())).await?).await
+}
+pub async fn object_url(path: &str) -> Result<String> {
+    let response = fetch("GET", path, None).await?;
     let blob: web_sys::Blob = JsFuture::from(response.blob()?).await?.dyn_into()?;
-    let url = web_sys::Url::create_object_url_with_blob(&blob)?;
+    Ok(web_sys::Url::create_object_url_with_blob(&blob)?)
+}
+pub async fn download(path: &str, name: &str) -> Result {
+    let url = object_url(path).await?;
     let anchor: web_sys::HtmlAnchorElement = document()
         .create_element("a")?
         .dyn_into()
         .map_err(|_| "Download unavailable.")?;
     anchor.set_href(&url);
-    anchor.set_download("lumina-export.json");
+    anchor.set_download(name);
     anchor.click();
     set_timeout(
         move || {

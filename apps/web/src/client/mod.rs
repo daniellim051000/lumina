@@ -23,6 +23,10 @@ fn menu(open: bool) {
     }
 }
 fn search(c: Client) {
+    if c.page.get_untracked() == "Journal" {
+        journal::search(c);
+        return;
+    }
     if matches!(c.page.get_untracked().as_str(), "Focus" | "Insights") {
         c.navigate("Today")
     }
@@ -117,7 +121,13 @@ pub fn App() -> impl IntoView {
         </div>
         <forms::Dialog c=c />
         {move || {
-            let s = data.get();
+            // Keep the writing surface mounted through planner invalidations.
+            // Auth and navigation still tear it down synchronously via page.
+            let s = if page.get() == "Journal" {
+                data.get_untracked()
+            } else {
+                data.get()
+            };
             if !s.ready {
                 view! {
                     <main class="loading">
@@ -262,11 +272,7 @@ pub fn App() -> impl IntoView {
                             <div class="content">
                                 <div id="search-wrap" hidden=move || !c.searching.get()>
                                     <label>
-                                        {if page.get() == "Journal" {
-                                            "Search journal entries and tags"
-                                        } else {
-                                            "Search all tasks"
-                                        }}
+                                        "Search all tasks"
                                         <input
                                             autocomplete="off"
                                             type="search"

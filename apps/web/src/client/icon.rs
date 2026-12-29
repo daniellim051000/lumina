@@ -1,6 +1,12 @@
 use leptos::prelude::*;
 pub fn icon(name: &str) -> impl IntoView {
     let path = match name {
+        "panel" => "M3 4h18v16H3zM9 4v16",
+        "star" => "M12 3l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L3 10l6-1z",
+        "expand" => "M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6",
+        "more" => {
+            "M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0"
+        }
         "Today" => "M5 16a7 7 0 0114 0M2 17h20M6 21h12M12 2v3M3 7l2 2m16-2-2 2",
         "Inbox" => "M4 5h16l2 11v4H2v-4L4 5ZM2 15h6l2 3h4l2-3h6",
         "Upcoming" => "M4 6h16v15H4zM4 10h16M8 3v5m8-5v5m-8 6h3",
