@@ -36,15 +36,17 @@ pub(super) async fn hash(pass: String) -> ApiResult<String> {
     .await
 }
 
-async fn check(pass: String, encoded: String) -> ApiResult<()> {
+async fn password_matches(pass: String, encoded: String) -> ApiResult<bool> {
     if pass.len() > 1024 {
-        return Err(UNAUTHENTICATED);
+        return Ok(false);
     }
     blocking(move || {
         let h = PasswordHash::new(&encoded).map_err(|_| internal())?;
-        Argon2::default()
-            .verify_password(pass.as_bytes(), &h)
-            .map_err(|_| UNAUTHENTICATED)
+        match Argon2::default().verify_password(pass.as_bytes(), &h) {
+            Ok(()) => Ok(true),
+            Err(argon2::password_hash::Error::Password) => Ok(false),
+            Err(_) => Err(internal()),
+        }
     })
     .await
 }
@@ -188,25 +190,25 @@ async fn consume(
 pub async fn verify(State(ctx): State<AppContext>, Json(v): Json<Code>) -> Answer<OkResult> {
     let mut tx = pool(&ctx).begin().await?;
     let (id, addr, purpose) = consume(&mut tx, &v.token, &["verify", "change_email"]).await?;
+    // consume holds the account lock. Queue the notice to its previous address
+    // in this transaction so it is only delivered if the new address commits.
+    let action = if purpose == "change_email" {
+        let previous: String = sqlx::query_scalar("SELECT email FROM users WHERE id=$1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        queue(&mut tx, &previous, "email_changed", json!({})).await?;
+        invalidate(&mut tx, id).await?;
+        "account.email"
+    } else {
+        "account.verify"
+    };
     sqlx::query("UPDATE users SET verified_at=now(),email=$2,version=version+1 WHERE id=$1")
         .bind(id)
         .bind(addr)
         .execute(&mut *tx)
         .await?;
-    if purpose == "change_email" {
-        invalidate(&mut tx, id).await?;
-    }
-    audit(
-        &mut tx,
-        Some(id),
-        if purpose == "change_email" {
-            "account.email"
-        } else {
-            "account.verify"
-        },
-        id,
-    )
-    .await?;
+    audit(&mut tx, Some(id), action, id).await?;
     tx.commit().await?;
     Ok(ok())
 }
@@ -278,28 +280,29 @@ pub async fn password_change(
 }
 
 pub(super) async fn confirm(db: &mut PgConnection, id: Uuid, password: String) -> ApiResult<()> {
-    check(
-        password,
-        sqlx::query_scalar("SELECT password_hash FROM users WHERE id=$1 FOR UPDATE")
-            .bind(id)
-            .fetch_one(db)
-            .await?,
-    )
-    .await
+    let encoded = sqlx::query_scalar("SELECT password_hash FROM users WHERE id=$1 FOR UPDATE")
+        .bind(id)
+        .fetch_one(db)
+        .await?;
+    if !password_matches(password, encoded).await? {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "incorrect_password",
+            "Your current password is incorrect. Please try again.",
+        ));
+    }
+    Ok(())
 }
 
 pub async fn email_change(
     a: Actor,
     State(ctx): State<AppContext>,
-    Json(v): Json<EmailInput>,
+    Json(v): Json<Credentials>,
 ) -> Answer<OkResult> {
-    let addr = email(&v.email)?;
-    rate(&ctx, "email", &a.user_id.to_string()).await?;
+    rate(&ctx, "confirm", &a.user_id.to_string()).await?;
     let mut tx = pool(&ctx).begin().await?;
-    sqlx::query("SELECT id FROM users WHERE id=$1 FOR UPDATE")
-        .bind(a.user_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    confirm(&mut tx, a.user_id, v.password).await?;
+    let addr = email(&v.email)?;
     if !sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT FROM users WHERE email=$1)")
         .bind(&addr)
         .fetch_one(&mut *tx)
@@ -352,7 +355,9 @@ async fn login(ctx: AppContext, v: Credentials, native: bool) -> ApiResult<Respo
         hash(secret()).await?;
         return Err(UNAUTHENTICATED);
     };
-    check(v.password, encoded).await?;
+    if !password_matches(v.password, encoded).await? {
+        return Err(UNAUTHENTICATED);
+    }
     if !verified {
         return Err(ApiError(
             StatusCode::FORBIDDEN,

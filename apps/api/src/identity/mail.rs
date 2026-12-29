@@ -205,39 +205,64 @@ async fn process(ctx: &AppContext) -> ApiResult<bool> {
         .await
         .unwrap_or(Err(()))
     };
+    record_attempt(&mut tx, id, &template, attempts, blocked, outcome).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+async fn record_attempt(
+    db: &mut PgConnection,
+    id: Uuid,
+    template: &str,
+    attempts: i32,
+    blocked: bool,
+    outcome: Result<Option<String>, ()>,
+) -> ApiResult<()> {
+    let count = attempts.saturating_add(1);
     match outcome {
         Ok(provider) => {
             sqlx::query(
-                "UPDATE outbox SET attempts=attempts+1,sent_at=now(),payload='{}',provider_id=$2
-             WHERE id=$1",
+                "UPDATE outbox SET attempts=$3,sent_at=now(),payload='{}',provider_id=$2
+                 WHERE id=$1",
             )
             .bind(id)
             .bind(provider)
-            .execute(&mut *tx)
+            .bind(count)
+            .execute(db)
             .await?;
         }
-        Err(()) if blocked || attempts >= 7 => {
-            sqlx::query(
-                "UPDATE outbox SET attempts=attempts+1,failed_at=now(),payload='{}' WHERE id=$1",
-            )
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        Err(()) if template != "delete_avatar" && (blocked || count >= 8) => {
+            sqlx::query("UPDATE outbox SET attempts=$2,failed_at=now(),payload='{}' WHERE id=$1")
+                .bind(id)
+                .bind(count)
+                .execute(db)
+                .await?;
         }
         Err(()) => {
+            // The payload is the only durable reference to an obsolete object.
+            // Keep retrying at most once per hour after exponential backoff.
+            let retry_seconds = (30u32 << attempts.clamp(0, 7)).min(3600);
+            if count >= 8 {
+                tracing::warn!(
+                    outbox_id = %id,
+                    attempts = count,
+                    retry_seconds,
+                    "Avatar deletion repeatedly failed. Check object storage availability and delete permissions. Cleanup will retry."
+                );
+            }
             sqlx::query(
-                "UPDATE outbox SET attempts=attempts+1,
+                "UPDATE outbox SET attempts=$3,
                     next_attempt_at=now()+make_interval(secs=>$2)
                  WHERE id=$1",
             )
             .bind(id)
-            .bind((30u32 << attempts) as f64)
-            .execute(&mut *tx)
+            .bind(f64::from(retry_seconds))
+            .bind(count)
+            .execute(db)
             .await?;
         }
     }
-    tx.commit().await?;
-    Ok(true)
+    Ok(())
 }
 
 pub async fn webhook(
@@ -318,6 +343,68 @@ mod tests {
         ));
         assert!(!allowed("someone@lumina.test", "one@lumina.test"));
     }
+
+    #[tokio::test]
+    async fn avatar_deletion_retains_the_key_until_success_even_after_many_failures() {
+        let url = env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL for outbox tests");
+        let db = sqlx::PgPool::connect(&url)
+            .await
+            .expect("connect to test database");
+        let mut tx = db.begin().await.unwrap();
+        let id = new_id();
+        let payload = json!({"key":format!("avatars/{}.png",new_id())});
+        sqlx::query(
+            "INSERT INTO outbox(id,recipient,template,payload) VALUES ($1,'','delete_avatar',$2)",
+        )
+        .bind(id)
+        .bind(&payload)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        for (attempts, delay) in [
+            (0, 30),
+            (1, 60),
+            (6, 1920),
+            (7, 3600),
+            (8, 3600),
+            (64, 3600),
+            (i32::MAX, 3600),
+        ] {
+            record_attempt(&mut tx, id, "delete_avatar", attempts, false, Err(()))
+                .await
+                .unwrap();
+            let retained: bool = sqlx::query_scalar(
+                "SELECT sent_at IS NULL AND failed_at IS NULL AND payload=$2
+                        AND attempts=$3 AND next_attempt_at=now()+make_interval(secs=>$4)
+                 FROM outbox WHERE id=$1",
+            )
+            .bind(id)
+            .bind(&payload)
+            .bind(attempts.saturating_add(1))
+            .bind(f64::from(delay))
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            assert!(
+                retained,
+                "lost cleanup or miscalculated delay after {attempts} attempts"
+            );
+        }
+        record_attempt(&mut tx, id, "delete_avatar", i32::MAX, false, Ok(None))
+            .await
+            .unwrap();
+        let cleared: bool = sqlx::query_scalar(
+            "SELECT sent_at IS NOT NULL AND failed_at IS NULL AND payload='{}'
+             FROM outbox WHERE id=$1",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!(cleared);
+        tx.rollback().await.unwrap();
+    }
+
     #[test]
     fn signature_covers_id_timestamp_and_raw_bytes() {
         let secret = base64::engine::general_purpose::STANDARD.encode([7; 32]);
