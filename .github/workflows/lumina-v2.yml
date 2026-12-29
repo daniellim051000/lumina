@@ -57,3 +57,38 @@ jobs:
       - run: docker compose --env-file .env.example -f infrastructure/local.yaml --profile observability config --quiet
       - run: docker build -f infrastructure/api.Dockerfile -t lumina-api:ci .
       - run: docker run --rm lumina-api:ci --version
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.99.1 --profile minimal --component clippy --target wasm32-unknown-unknown && rustup default 1.99.1
+      - run: cargo clippy --locked -p lumina-web --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo install --locked trunk --version 0.22.2
+      - run: cd apps/web && trunk build --locked --release --dist ../../.local/web-image/site
+      - run: python3 infrastructure/web-bundle.py
+      - run: docker build -f infrastructure/web.Dockerfile -t lumina-web:ci .local/web-image
+      - name: Exercise both themes and client workflows
+        run: |
+          ln -s "$PWD/.local/web-image/site" apps/web/dist
+          python3 -m venv .venv
+          .venv/bin/pip install playwright==1.56.0
+          .venv/bin/playwright install --with-deps chromium
+          LUMINA_BROWSER=chromium .venv/bin/python apps/web/tests/browser.py
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Check generated Swift and appearance resources
+        run: |
+          python3 apps/apple/Tools/generate.py
+          git diff --exit-code -- apps/apple/Sources/LuminaCore/Generated.swift
+          cmp design/tokens.json apps/apple/Sources/LuminaMac/Resources/tokens.json
+          cmp design/lumina.svg apps/apple/Sources/LuminaMac/Resources/lumina.svg
+      - run: cd apps/apple && swift test
+      - run: cd apps/apple && xcodebuild -project Lumina.xcodeproj -scheme Lumina -configuration Release -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO build

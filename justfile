@@ -40,6 +40,14 @@ api: build-api
 web:
     cd apps/web && trunk serve --port 5318
 
+web-bundle:
+    cd apps/web && trunk build --release --locked --dist ../../.local/web-image/site
+    python3 infrastructure/web-bundle.py
+
+images: web-bundle
+    docker build -t lumina-api:local -f infrastructure/api.Dockerfile .
+    docker build -t lumina-web:local -f infrastructure/web.Dockerfile .local/web-image
+
 dev: services build-api
     #!/usr/bin/env bash
     set -euo pipefail

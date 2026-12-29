@@ -61,6 +61,19 @@ async fn inbox(client: &Client, address: &str, subject: &str) -> String {
     .unwrap_or_else(|_| panic!("Mailpit did not receive {subject}"))
 }
 
+fn code<'a>(text: &'a str, action: &str) -> &'a str {
+    let needle = format!("#{action}=");
+    let value = text
+        .lines()
+        .find_map(|line| line.split_once(&needle).map(|(_, value)| value))
+        .expect("mail must include its action link");
+    assert!(
+        !value.is_empty() && text.lines().any(|line| line == value),
+        "missing or inconsistent copyable code"
+    );
+    value
+}
+
 async fn json_response(req: RequestBuilder) -> Value {
     req.header("X-Lumina", "1")
         .send()
@@ -134,7 +147,7 @@ async fn account_to_reminder_and_two_device_focus() {
     );
     let invite = inbox(&client, &email, "Your Lumina invitation").await;
     let mut reg = credentials.clone();
-    reg["invitation"] = json!(invite.lines().last().unwrap());
+    reg["invitation"] = json!(code(&invite, "invite"));
     reg["name"] = json!("Test reader");
     reg["timezone"] = json!("Asia/Kuala_Lumpur");
     json_response(client.post(format!("{root}/auth/register")).json(&reg)).await;
@@ -142,7 +155,7 @@ async fn account_to_reminder_and_two_device_focus() {
     json_response(
         client
             .post(format!("{root}/auth/verify"))
-            .json(&json!({"token":verification.lines().last().unwrap()})),
+            .json(&json!({"token":code(&verification,"verify")})),
     )
     .await;
     let browser = client
