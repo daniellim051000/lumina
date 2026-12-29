@@ -188,12 +188,24 @@ pub async fn avatar(
 }
 
 pub async fn export(a: Actor, State(ctx): State<AppContext>) -> ApiResult<Response> {
+    use loco_rs::storage::stream::BytesStream;
+    use tokio::sync::Semaphore;
+
+    // Bound the number of read snapshots a slow client can hold open.
+    static DOWNLOADS: Semaphore = Semaphore::const_new(4);
+    let permit = DOWNLOADS.try_acquire().map_err(|_| {
+        ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            "busy",
+            "Try downloading again shortly.",
+        )
+    })?;
     let mut tx = pool(&ctx).begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         .execute(&mut *tx)
         .await?;
-    let mut export = json!({"profile":profile(&mut tx,a.user_id).await?});
-    for (key, query) in [
+    let profile = profile(&mut tx, a.user_id).await?;
+    let sections = [
         (
             "tasks",
             "SELECT to_jsonb(t) FROM tasks t WHERE created_by=$1 AND (project_id IS NULL
@@ -213,6 +225,18 @@ pub async fn export(a: Actor, State(ctx): State<AppContext>) -> ApiResult<Respon
         (
             "entries",
             "SELECT to_jsonb(e) FROM entries e WHERE user_id=$1",
+        ),
+        (
+            "journal_revisions",
+            "SELECT to_jsonb(r) FROM journal_revisions r WHERE user_id=$1",
+        ),
+        (
+            "journal_templates",
+            "SELECT to_jsonb(t) FROM journal_templates t WHERE user_id=$1",
+        ),
+        (
+            "journal_links",
+            "SELECT to_jsonb(l) FROM journal_links l WHERE user_id=$1",
         ),
         ("moods", "SELECT to_jsonb(m) FROM moods m WHERE user_id=$1"),
         (
@@ -234,15 +258,45 @@ pub async fn export(a: Actor, State(ctx): State<AppContext>) -> ApiResult<Respon
             "feedback",
             "SELECT to_jsonb(f) FROM feedback f WHERE user_id=$1",
         ),
-    ] {
-        export[key] = Value::Array(
-            sqlx::query_scalar(query)
-                .bind(a.user_id)
-                .fetch_all(&mut *tx)
-                .await?,
-        );
-    }
-    tx.commit().await?;
+    ];
+    // Keep the private storage key separate from the serialized fields.
+    let assets = sqlx::query_as(
+        "SELECT jsonb_build_object('id',id,'width',width,'height',height,'created_at',created_at),
+                object_key FROM journal_assets WHERE user_id=$1 ORDER BY id",
+    )
+    .bind(a.user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    // Pages and especially revisions can be much larger than the old
+    // Markdown-only export. Serialize one row at a time, then release
+    // the database snapshot before streaming the binary objects.
+    let body = BytesStream::from_body_stream(async_stream::try_stream! {
+        let interrupted = |_| std::io::Error::other("Account download interrupted");
+        yield Bytes::from_static(br#"{"profile":"#);
+        yield Bytes::from(serde_json::to_vec(&profile)?);
+        for (key, query) in sections {
+            yield Bytes::from(format!(r#","{key}":["#));
+            let rows = sqlx::query_scalar::<_, Value>(query).bind(a.user_id).fetch(&mut *tx);
+            let mut first = true;
+            for await row in rows {
+                let mut data = Vec::new();
+                if !first {
+                    data.push(b',');
+                }
+                first = false;
+                serde_json::to_writer(&mut data, &row.map_err(interrupted)?)?;
+                yield Bytes::from(data);
+            }
+            yield Bytes::from_static(b"]");
+        }
+        tx.commit().await.map_err(interrupted)?;
+        drop(permit);
+        yield Bytes::from_static(br#","journal_assets":["#);
+        for await chunk in crate::journal_media::account_assets(ctx.storage, assets) {
+            yield chunk?;
+        }
+        yield Bytes::from_static(b"]}");
+    });
     Ok((
         [
             (header::CONTENT_TYPE, "application/octet-stream"),
@@ -251,7 +305,7 @@ pub async fn export(a: Actor, State(ctx): State<AppContext>) -> ApiResult<Respon
                 "attachment; filename=lumina-export.json",
             ),
         ],
-        export.to_string(),
+        body.into_body(),
     )
         .into_response())
 }

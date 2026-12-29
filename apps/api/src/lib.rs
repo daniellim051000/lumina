@@ -21,6 +21,7 @@ use tower_http::cors::CorsLayer;
 pub mod access;
 pub mod changes;
 pub mod identity;
+pub mod journal_media;
 pub mod planner;
 pub mod targets;
 pub mod telemetry;
@@ -126,6 +127,7 @@ impl Hooks for App {
         let v1 = Router::new()
             .merge(identity::routes())
             .merge(planner::routes())
+            .merge(journal_media::routes())
             .merge(changes::routes(pool(ctx).clone()))
             .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
             .layer(axum::middleware::from_fn(access::browser_guard))
@@ -141,6 +143,7 @@ impl Hooks for App {
     async fn connect_workers(ctx: &AppContext, q: &Queue) -> Result<()> {
         telemetry::observe_queue(pool(ctx).clone());
         identity::workers(ctx, q).await?;
+        journal_media::workers(pool(ctx).clone());
         planner::workers(ctx, q).await
     }
     fn register_tasks(_: &mut Tasks) {}
