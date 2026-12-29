@@ -29,13 +29,13 @@ build-api:
     cargo build --locked -p lumina-api
 
 migrate: build-api
-    cd apps/api && ../../target/debug/lumina-api db migrate
+    cd apps/api && ../../target/debug/lumina-api db migrate -e development
 
 seed: migrate
-    cd apps/api && ../../target/debug/lumina-api db seed
+    cd apps/api && ../../target/debug/lumina-api db seed -e development
 
 api: build-api
-    cd apps/api && ../../target/debug/lumina-api start --server-and-worker
+    cd apps/api && ../../target/debug/lumina-api start --server-and-worker -e development
 
 web:
     cd apps/web && trunk serve --port 5318
@@ -51,7 +51,7 @@ images: web-bundle
 dev: services build-api
     #!/usr/bin/env bash
     set -euo pipefail
-    (cd apps/api && exec ../../target/debug/lumina-api start --server-and-worker) &
+    (cd apps/api && exec ../../target/debug/lumina-api start --server-and-worker -e development) &
     api=$!
     trap 'kill "$api" 2>/dev/null || true' EXIT
     for i in {1..60}; do

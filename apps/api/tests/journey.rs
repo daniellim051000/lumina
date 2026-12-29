@@ -140,6 +140,7 @@ async fn account_to_reminder_and_two_device_focus() {
     assert!(
         Command::new(env!("CARGO_BIN_EXE_lumina-admit"))
             .env("DATABASE_URL", db)
+            .env("LOCO_ENV", "test")
             .arg(&email)
             .status()
             .unwrap()

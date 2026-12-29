@@ -22,6 +22,7 @@ pub mod access;
 pub mod changes;
 pub mod identity;
 pub mod planner;
+pub mod targets;
 pub mod telemetry;
 
 pub fn pool(ctx: &AppContext) -> &PgPool {
@@ -38,10 +39,12 @@ impl Hooks for App {
         env!("CARGO_PKG_VERSION").to_owned()
     }
     async fn boot(mode: StartMode, env: &Environment, cfg: Config) -> Result<BootResult> {
+        targets::validate(env, &cfg)?;
         create_app::<Self, migration::Migrator>(mode, env, cfg).await
     }
     async fn load_config(env: &Environment) -> Result<Config> {
         let mut cfg = env.load()?;
+        targets::validate(env, &cfg)?;
         if !matches!(env, Environment::Development | Environment::Test) {
             for name in [
                 "RESEND_API_KEY",
@@ -55,8 +58,9 @@ impl Hooks for App {
                     return Err(loco_rs::Error::Message(format!("Missing {name}")));
                 }
             }
-            if !access::origin().starts_with("https://")
-                || std::env::var("MAIL_MODE").as_deref() != Ok("resend")
+            if !url::Url::parse(&access::origin()).is_ok_and(|u| {
+                u.scheme() == "https" && u.origin().ascii_serialization() == access::origin()
+            }) || std::env::var("MAIL_MODE").as_deref() != Ok("resend")
                 || (env.to_string() == "staging"
                     && std::env::var("STAGING_RECIPIENTS")
                         .unwrap_or_default()
@@ -146,6 +150,7 @@ impl Hooks for App {
         ))
     }
     async fn seed(ctx: &AppContext, _: &Path) -> Result<()> {
+        targets::validate(&ctx.environment, &ctx.config)?;
         if !matches!(
             ctx.environment,
             Environment::Development | Environment::Test

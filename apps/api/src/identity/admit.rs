@@ -9,6 +9,11 @@ async fn main() -> std::process::ExitCode {
         eprintln!("Set DATABASE_URL before admitting a beta user.");
         return std::process::ExitCode::FAILURE;
     };
+    let env = loco_rs::environment::Environment::from(loco_rs::environment::resolve_from_env());
+    if let Err(error) = lumina_api::targets::database(&env, &url) {
+        eprintln!("{error}");
+        return std::process::ExitCode::FAILURE;
+    }
     if let Ok(pool) = sqlx::PgPool::connect(&url).await
         && lumina_api::identity::admit(&pool, &address).await.is_ok()
     {
