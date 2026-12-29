@@ -1,0 +1,57 @@
+name: Lumina 2.0
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: lumina-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: lumina_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+        ports: ["1025:1025", "8025:8025"]
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test-only@127.0.0.1/lumina_test
+      MAIL_MODE: mailpit
+      LOCO_ENV: test
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy && rustup default 1.99.1
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
+      - run: cargo run --locked -q -p lumina-contracts --features schema --bin openapi | diff -u contracts/openapi.json -
+      - run: cargo build --locked -p lumina-api
+      - run: cd apps/api && ../../target/debug/lumina-api db migrate -e test
+      - run: psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/tests/constraints.sql
+      - run: cargo test --workspace --all-features --locked
+      - name: Smoke test isolated API
+        run: |
+          cd apps/api
+          ../../target/debug/lumina-api start --server-and-worker --no-banner -e test &
+          trap 'kill "$!"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5150/health/ready
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5150/api/v1/events)" = 401
+      - run: cargo install cargo-audit --locked && cargo audit
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: docker compose --env-file .env.example -f infrastructure/local.yaml --profile observability config --quiet
+      - run: docker build -f infrastructure/api.Dockerfile -t lumina-api:ci .
+      - run: docker run --rm lumina-api:ci --version

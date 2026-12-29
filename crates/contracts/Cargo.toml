@@ -1,0 +1,16 @@
+[package]
+name = "lumina-contracts"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars = { version = "1", optional = true }
+
+[features]
+schema = ["dep:schemars"]
+
+[[bin]]
+name = "openapi"
+required-features = ["schema"]
