@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 mod focus;
 mod journal;
+mod pages;
 mod tasks;
 mod worker;
 
@@ -35,6 +36,7 @@ pub fn routes() -> Router<AppContext> {
         .route("/focus/history", get(focus::history))
         .route("/journal", get(journal::list).post(journal::create))
         .route("/journal/markdown", post(parse_journal))
+        .merge(pages::routes())
         .route("/journal/{id}", put(journal::edit).delete(journal::delete))
         .route("/mood", put(journal::mood))
         .route("/insights", get(journal::insights))
@@ -73,6 +75,15 @@ async fn problem_response(response: Response) -> Response {
 }
 
 pub async fn workers(ctx: &AppContext, _: &Queue) -> loco_rs::Result<()> {
+    let journal_db = pool(ctx).clone();
+    tokio::spawn(async move {
+        while !journal_db.is_closed() {
+            if maintain_journal(&journal_db).await.is_err() {
+                tracing::error!("journal maintenance failed; will retry");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
     let db = pool(ctx).clone();
     tokio::spawn(async move {
         while !db.is_closed() {
@@ -84,7 +95,7 @@ pub async fn workers(ctx: &AppContext, _: &Queue) -> loco_rs::Result<()> {
     });
     Ok(())
 }
-pub use worker::sweep;
+pub use worker::{maintain_journal, sweep};
 
 #[derive(Deserialize)]
 struct Page {

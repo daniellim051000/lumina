@@ -72,3 +72,45 @@ pub async fn sweep(db: &PgPool) -> ApiResult<()> {
     tx.commit().await?;
     Ok(())
 }
+
+/// Bound each pass and defer busy rows to the next pass. Keep this outside the
+/// two-second timer loop so that old archives don't delay task reminders.
+pub async fn maintain_journal(db: &PgPool) -> ApiResult<()> {
+    let mut tx = db.begin().await?;
+    let legacy = sqlx::query_as::<_, (Uuid, Uuid, String)>(
+        "SELECT user_id,id,body FROM entries
+        WHERE document IS NULL ORDER BY id LIMIT 50 FOR NO KEY UPDATE SKIP LOCKED",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for (user, id, body) in legacy {
+        pages::convert(&mut tx, user, id, &body).await?;
+    }
+    tx.commit().await?;
+
+    // Purge before expiring revisions so history-only images are included.
+    for _ in 0..50 {
+        let mut tx = db.begin().await?;
+        let expired = sqlx::query_as::<_, (Uuid, Uuid)>(
+            "SELECT user_id,id FROM entries
+            WHERE deleted_at<=now()-interval '30 days' ORDER BY deleted_at,id
+            LIMIT 1 FOR UPDATE SKIP LOCKED",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((user, id)) = expired else {
+            tx.commit().await?;
+            break;
+        };
+        pages::remove(&mut tx, user, id).await?;
+        tx.commit().await?;
+    }
+
+    sqlx::query("DELETE FROM journal_revisions WHERE id IN (
+        SELECT v.id FROM journal_revisions v JOIN entries e ON e.user_id=v.user_id AND e.id=v.entry_id
+        WHERE v.created_at<=now()-interval '30 days'
+          AND (e.deleted_at IS NULL OR e.deleted_at>now()-interval '30 days')
+        ORDER BY v.created_at LIMIT 256 FOR UPDATE OF v SKIP LOCKED)")
+        .execute(db).await?;
+    Ok(())
+}
