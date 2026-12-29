@@ -7,6 +7,9 @@ use loco_rs::{
 use std::env;
 use std::time::Duration;
 
+mod templates;
+use templates::render;
+
 pub async fn admit(db: &sqlx::PgPool, address: &str) -> ApiResult<()> {
     let address = email(address)?;
     let code = secret();
@@ -75,29 +78,6 @@ pub async fn workers(ctx: &AppContext, q: &Queue) -> loco_rs::Result<()> {
     Ok(())
 }
 
-fn render(template: &str, payload: &Value) -> Option<(&'static str, String)> {
-    let subject = match template {
-        "invite" => "Your Lumina invitation",
-        "reset" => "Reset your Lumina password",
-        "verify" => "Verify your Lumina email",
-        "reminder" => {
-            return Some((
-                "Lumina reminder",
-                "You have a task reminder. Open Lumina to see your tasks.".into(),
-            ));
-        }
-        _ => return None,
-    };
-    let code = payload["code"].as_str()?;
-    Some((
-        subject,
-        format!(
-            "{subject}\n\nOpen {}/#{template}={code}\n\nOr copy this code into Lumina:\n{code}",
-            crate::access::origin().trim_end_matches('/')
-        ),
-    ))
-}
-
 fn allowed(list: &str, addr: &str) -> bool {
     list.split(',').any(|s| s.trim().eq_ignore_ascii_case(addr))
 }
@@ -114,24 +94,17 @@ async fn deliver(
         ctx.storage.delete(key.as_ref()).await.map_err(|_| ())?;
         return Ok(None);
     }
-    let (subject, text) = render(template, payload).ok_or(())?;
-    if matches!(
+    let local = matches!(
         ctx.environment,
         Environment::Development | Environment::Test
-    ) {
-        let mail = loco_rs::mailer::Email {
-            from: Some("Lumina <hello@lumina.test>".into()),
-            to: to.into(),
-            subject: subject.into(),
-            html: format!(
-                "<pre>{}</pre>",
-                text.replace('&', "&amp;")
-                    .replace('<', "&lt;")
-                    .replace('>', "&gt;")
-            ),
-            text,
-            ..Default::default()
-        };
+    );
+    let from = if local {
+        "Lumina <hello@lumina.test>".into()
+    } else {
+        env::var("MAIL_FROM").map_err(|_| ())?
+    };
+    let mail = render(template, payload, from, to).ok_or(())?;
+    if local {
         ctx.mailer
             .as_ref()
             .ok_or(())?
@@ -140,15 +113,18 @@ async fn deliver(
             .map_err(|_| ())?;
         return Ok(None);
     }
-    let from = env::var("MAIL_FROM").map_err(|_| ())?;
     let key = env::var("RESEND_API_KEY").map_err(|_| ())?;
-    let body = json!({"from":from,"to":[to],"subject":subject,"text":text});
-    resend("https://api.resend.com/emails", &key, id, body)
+    resend("https://api.resend.com/emails", &key, id, &mail)
         .await
         .map(Some)
 }
 
-async fn resend(endpoint: &str, key: &str, id: Uuid, body: Value) -> Result<String, ()> {
+async fn resend(
+    endpoint: &str,
+    key: &str,
+    id: Uuid,
+    mail: &loco_rs::mailer::Email,
+) -> Result<String, ()> {
     let result = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -156,7 +132,10 @@ async fn resend(endpoint: &str, key: &str, id: Uuid, body: Value) -> Result<Stri
         .post(endpoint)
         .bearer_auth(key)
         .header("Idempotency-Key", id.to_string())
-        .json(&body)
+        .json(&json!({
+            "from": mail.from, "to": [mail.to], "subject": mail.subject,
+            "text": mail.text, "html": mail.html
+        }))
         .send()
         .await
         .map_err(|_| ())?
@@ -340,19 +319,6 @@ mod tests {
         assert!(!allowed("someone@lumina.test", "one@lumina.test"));
     }
     #[test]
-    fn reminder_has_no_sensitive_content() {
-        let (_, body) =
-            render("reminder", &json!({"task_id":"private","title":"private"})).unwrap();
-        assert!(!body.contains("private"));
-    }
-    #[test]
-    fn invitation_includes_fragment_and_code() {
-        let (_, body) = render("invite", &json!({"code":"sample-code"})).unwrap();
-        assert!(body.contains("#invite=sample-code"));
-        assert!(body.ends_with("\nsample-code"));
-    }
-
-    #[test]
     fn signature_covers_id_timestamp_and_raw_bytes() {
         let secret = base64::engine::general_purpose::STANDARD.encode([7; 32]);
         let signer = standardwebhooks::Webhook::new(&secret).unwrap();
@@ -370,22 +336,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn resend_reuses_outbox_id_on_retry() {
+    async fn resend_preserves_both_message_parts_and_reuses_outbox_id_on_retry() {
         use wiremock::{
             Mock, MockServer, ResponseTemplate,
-            matchers::{header, method, path},
+            matchers::{body_json, header, method, path},
         };
         let mock = MockServer::start().await;
         let id = new_id();
+        let mail = render(
+            "verify",
+            &json!({"code":"sample-code"}),
+            "hello@lumina.test".into(),
+            "user@lumina.test",
+        )
+        .unwrap();
         Mock::given(method("POST"))
             .and(path("/emails"))
             .and(header("Idempotency-Key", id.to_string()))
+            .and(body_json(json!({
+                "from":"hello@lumina.test","to":["user@lumina.test"],
+                "subject":mail.subject,"text":mail.text,"html":mail.html
+            })))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":"receipt"})))
             .expect(2)
             .mount(&mock)
             .await;
         for _ in 0..2 {
-            let result = resend(&format!("{}/emails", mock.uri()), "test", id, json!({})).await;
+            let result = resend(&format!("{}/emails", mock.uri()), "test", id, &mail).await;
             assert_eq!(result.unwrap(), "receipt");
         }
     }
