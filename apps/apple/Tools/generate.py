@@ -54,7 +54,12 @@ for path,ops in doc["paths"].items():
         elif body:
             args.extend(["_ body: Data", "mime: String"])
             extra = ", data: body, mime: mime"
-        response = op["responses"]["200"]["content"].get("application/json")
+        content = op["responses"]["200"]["content"]
+        if "text/event-stream" in content:
+            out.append(f'    public func {op["operationId"]}(onRefresh: @Sendable () async -> Void) async throws {{')
+            out.extend([f'        try await eventStream("{route}", onRefresh: onRefresh)', "    }"])
+            continue
+        response = content.get("application/json")
         result = typ(response["schema"]) if response else "Data"
         q = ", query: [" + ", ".join(query) + "]" if query else ""
         out.append(f'    public func {op["operationId"]}({", ".join(args)}) async throws -> {result} {{')

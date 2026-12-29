@@ -4,10 +4,11 @@ import Security
 public struct ServiceError: LocalizedError {
     public let status: Int
     public let message: String
+    public var code: String? = nil
     public var errorDescription: String? { message }
 }
 
-public struct API {
+public struct API: Sendable {
     public var token: String?
     public let base: URL
     public let session: URLSession
@@ -41,11 +42,18 @@ public struct API {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let detail = try? JSONDecoder().decode(Problem.self, from: payload)
-            throw ServiceError(
-                status: status,
-                message: status == 409
-                    ? "This record changed elsewhere. Your draft is retained. Reload the latest version to continue."
-                    : detail?.message ?? "The server returned HTTP \(status).")
+            let message: String
+            switch (status, detail?.code) {
+            case (409, "owner_transfer_required"):
+                message =
+                    "Before deleting your account, open each shared project you own. Choose Manage project, then Manage beside another member and Transfer ownership. Return here to retry."
+            case (409, _):
+                message =
+                    "This record changed elsewhere. Your draft is retained. Reload the latest version to continue."
+            default:
+                message = detail?.message ?? "The server returned HTTP \(status)."
+            }
+            throw ServiceError(status: status, message: message, code: detail?.code)
         }
         return payload
     }

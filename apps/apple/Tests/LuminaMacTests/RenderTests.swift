@@ -49,6 +49,26 @@ import XCTest
         return s
     }
 
+    func testReleaseEndpoint() {
+        for setting in [
+            nil, "", "$(LUMINA_API_URL)", "http://localhost:5150/api/v1", "https://127.0.0.1/api/v1",
+            "https://example.test", "https://example.test/api/v1#secret", "https://example.test/api/v1/",
+            "https://localhost/api/v1", "http://staging.example.test/api/v1",
+        ] {
+            XCTAssertNil(AppEndpoint.resolve(setting, release: true))
+        }
+        let hosted = "https://staging.example.test/api/v1"
+        XCTAssertEqual(AppEndpoint.resolve(hosted, release: true)?.absoluteString, hosted)
+        XCTAssertEqual(AppEndpoint.resolve(nil, release: false)?.absoluteString, "http://localhost:5150/api/v1")
+    }
+    func testPriorities() {
+        let s = fixture()
+        for (index, priority) in [2, 1, 0, 4, 3, 1, 1].enumerated() { s.tasks[index].priority = priority }
+        XCTAssertEqual(s.visible.map(\.id), ["1", "5", "6", "0", "4", "3", "2"])
+        XCTAssertEqual(TaskPriority.allCases.map(\.tone), ["coral", "amber", "iris", "muted"])
+        XCTAssertEqual(TaskPriority.allCases.map(\.label), ["Urgent", "High", "Medium", "Low"])
+    }
+
     func testDraftIsolationAndCountdown() async throws {
         let s = fixture()
         defer { UserDefaults.standard.removeObject(forKey: "drafts.fixture") }
@@ -114,7 +134,12 @@ import XCTest
         s.api.token = try XCTUnwrap(login.bearer)
         let service = s.api
         do {
-            await s.refresh()
+            s.startSync()
+            let start = ContinuousClock.now
+            while (!s.loaded || s.lastEvent == nil) && start.duration(to: .now) < .seconds(5) {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertNotNil(s.lastEvent)
             XCTAssertTrue(s.loaded)
             XCTAssertEqual(s.days.count, 30)
             XCTAssertFalse(s.tasks.isEmpty)
@@ -133,9 +158,11 @@ import XCTest
                 }
             }
         } catch {
+            s.stopSync()
             _ = try? await service.logout()
             throw error
         }
+        s.stopSync()
         let response = try await service.logout()
         XCTAssertTrue(response.ok)
     }
@@ -144,7 +171,7 @@ import XCTest
         _ = NSApplication.shared
         let dir = ProcessInfo.processInfo.environment["LUMINA_REVIEW"]
         for mode in ["light", "dark"] {
-            for page in ["Today", "Login", "Narrow", "Offline", "Focus", "Journal", "Insights"] {
+            for page in ["Today", "Login", "Narrow", "Offline", "Focus", "Journal", "Insights", "Completed"] {
                 let s = fixture()
                 s.theme = mode
                 if page == "Login" { s.user = nil }
@@ -159,8 +186,15 @@ import XCTest
         }
     }
     private func render(_ s: Store, mode: String, page: String, dir: String?) async throws {
-        let size = NSSize(width: page == "Narrow" ? 590 : 1280, height: 840)
-        let view = Shell().environment(s).environment(\.colorScheme, mode == "dark" ? .dark : .light)
+        let size = NSSize(width: ["Narrow", "Completed"].contains(page) ? 590 : 1280, height: 840)
+        let view = Group {
+            if page == "Completed" {
+                TaskList(showDone: true).padding(24).frame(maxHeight: .infinity, alignment: .top)
+                    .foregroundStyle(Color.tone("ink")).background(Color.tone("canvas"))
+            } else {
+                Shell()
+            }
+        }.environment(s).environment(\.colorScheme, mode == "dark" ? .dark : .light)
             .frame(width: size.width, height: size.height)
         let host = NSHostingView(rootView: view)
         let window = NSWindow(

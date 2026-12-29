@@ -22,9 +22,14 @@ enum Panel: Identifiable {
 }
 
 @MainActor @Observable final class Store {
-    var api = API(
-        base: (Bundle.main.object(forInfoDictionaryKey: "LuminaAPI") as? String).flatMap(URL.init(string:)) ?? URL(
-            string: "http://localhost:5150/api/v1")!)
+    var api = API() {
+        didSet {
+            guard started, api.token != oldValue.token || api.base != oldValue.base else { return }
+            stopSession()
+            if oldValue.token != nil { resetWorkspace() }
+            if api.token != nil { beginSession() }
+        }
+    }
     var user: Profile?
     var tasks: [PlannerTask] = []
     var projects: [Project] = []
@@ -57,19 +62,108 @@ enum Panel: Identifiable {
     var avatarPath: String?
     var reminders: [String: Date] = [:]
     var alertsEnabled = false
-    var refreshing = false
-    private var refreshAgain = false
-    @ObservationIgnored private var polling: Task<Void, Never>?
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var events: Task<Void, Never>?
+    @ObservationIgnored private var fallback: Task<Void, Never>?
+    @ObservationIgnored private var debounce: Task<Void, Never>?
+    @ObservationIgnored private var snapshot: Task<Void, Never>?
+    @ObservationIgnored private var refreshAgain = false
+    @ObservationIgnored private var burstStart: ContinuousClock.Instant?
+    private(set) var lastEvent: ContinuousClock.Instant?
+    private(set) var revision = 0
+
+    deinit {
+        events?.cancel()
+        fallback?.cancel()
+        debounce?.cancel()
+        snapshot?.cancel()
+    }
+
     func startSync() {
-        guard polling == nil else { return }
-        polling = Task { [weak self] in
-            await self?.bootstrap()
+        guard !started else { return }
+        if api.token == nil { api.token = Credential(base: api.base).read() }
+        started = true
+        if api.token == nil { loading = false } else { beginSession() }
+    }
+
+    private func beginSession() {
+        let generation = epoch
+        let service = api
+        // The initial server event normally lands within this debounce window.
+        requestRefresh()
+        let receive: @Sendable () async -> Void = { [weak self] in
+            await self?.receivedEvent(generation)
+        }
+        events = Task { [weak self] in
+            var delay = 1
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(6))
-                guard let self else { return }
-                if !self.busy { await self.refresh() }
+                do {
+                    try await service.updates(onRefresh: receive)
+                } catch let problem as ServiceError where problem.status == 401 {
+                    guard !Task.isCancelled, self?.epoch == generation else { return }
+                    self?.handle(problem)
+                    return
+                } catch {
+                    if Task.isCancelled { return }
+                }
+                guard !Task.isCancelled, self?.epoch == generation else { return }
+                if self?.lastEvent != nil { delay = 1 }
+                self?.lastEvent = nil
+                try? await Task.sleep(for: .seconds(delay))
+                delay = min(delay * 2, 8)
             }
         }
+        fallback = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(6))
+                guard let self, !Task.isCancelled, epoch == generation else { return }
+                let stale = lastEvent.map { $0.duration(to: .now) > .seconds(35) } ?? true
+                if (stale || !syncError.isEmpty) && snapshot == nil && debounce == nil && !busy {
+                    requestRefresh()
+                }
+            }
+        }
+    }
+
+    private func receivedEvent(_ generation: Int) {
+        guard generation == epoch, !Task.isCancelled else { return }
+        lastEvent = .now
+        requestRefresh()
+    }
+
+    private func requestRefresh() {
+        let generation = epoch
+        if let burstStart, burstStart.duration(to: .now) >= .milliseconds(650) { return }
+        if burstStart == nil { burstStart = .now }
+        debounce?.cancel()
+        debounce = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self, !Task.isCancelled, epoch == generation else { return }
+            debounce = nil
+            burstStart = nil
+            // A successful write already requests a fresh snapshot.
+            if !busy { await refresh() } else { refreshAgain = true }
+        }
+    }
+
+    func stopSync() {
+        started = false
+        stopSession()
+    }
+
+    private func stopSession() {
+        epoch += 1
+        events?.cancel()
+        fallback?.cancel()
+        debounce?.cancel()
+        snapshot?.cancel()
+        events = nil
+        fallback = nil
+        debounce = nil
+        snapshot = nil
+        lastEvent = nil
+        burstStart = nil
+        refreshAgain = false
     }
     var now: Date { Date() }
     var zone: TimeZone { TimeZone(identifier: user?.timezone ?? "") ?? .current }
@@ -135,7 +229,14 @@ enum Panel: Identifiable {
         if initial && !profile.onboarded { panel = .account }
     }
     func clear() {
-        epoch += 1
+        Credential(base: api.base).clear()
+        if !started {
+            stopSession()
+            resetWorkspace()
+        }
+        api.token = nil
+    }
+    private func resetWorkspace() {
         if let id = user?.id ?? UserDefaults.standard.string(forKey: "signedInID") {
             UserDefaults.standard.removeObject(forKey: "drafts." + id)
         }
@@ -144,9 +245,8 @@ enum Panel: Identifiable {
         avatarPath = nil
         reminders = [:]
         alertsEnabled = false
-        Credential(base: api.base).clear()
-        api.token = nil
         user = nil
+        loading = false
         previewingTheme = false
         focusKind = "work"
         invitesLeft = 0
@@ -172,12 +272,6 @@ enum Panel: Identifiable {
             UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         }
     }
-    func bootstrap() async {
-        guard api.token == nil else { return }
-        api.token = Credential(base: api.base).read()
-        if api.token != nil { await refresh() }
-        loading = false
-    }
     func handle(_ err: Error) {
         if (err as? ServiceError)?.status == 401 && api.token != nil { clear() }
         error = err.localizedDescription
@@ -187,29 +281,57 @@ enum Panel: Identifiable {
         busy = true
         error = ""
         notice = ""
+        let generation = epoch
         Task {
             defer { busy = false }
             do {
                 try await work()
-                await refresh()
-            } catch { handle(error) }
+                if epoch == generation { await refresh() }
+            } catch {
+                guard epoch == generation else { return }
+                if case .account = panel, (error as? ServiceError)?.status == 401 {
+                    // Account confirmation and expired devices can both return 401.
+                    do {
+                        _ = try await api.profile()
+                        guard epoch == generation else { return }
+                        self.error = "Check your current password and try again."
+                    } catch {
+                        guard epoch == generation else { return }
+                        handle(error)
+                    }
+                } else {
+                    handle(error)
+                }
+                if refreshAgain && api.token != nil { await refresh() }
+            }
         }
     }
     func refresh() async {
         guard api.token != nil else { return }
-        guard !refreshing else {
+        debounce?.cancel()
+        debounce = nil
+        burstStart = nil
+        if let snapshot {
             refreshAgain = true
+            await snapshot.value
             return
         }
-        refreshing = true
-        defer {
-            refreshing = false
-            if refreshAgain {
-                refreshAgain = false
-                Task { await refresh() }
-            }
-        }
         let generation = epoch
+        let job = Task { [weak self] in
+            guard let self, epoch == generation else { return }
+            repeat {
+                refreshAgain = false
+                await loadSnapshot(generation)
+                guard epoch == generation else { return }
+                loading = false
+            } while refreshAgain && !Task.isCancelled
+            snapshot = nil
+        }
+        snapshot = job
+        await job.value
+    }
+
+    private func loadSnapshot(_ generation: Int) async {
         let service = api
         do {
             let profile = try await service.profile()
@@ -239,6 +361,7 @@ enum Panel: Identifiable {
             {
                 notice = "Your focus interval has ended."
             }
+            revision += 1
             loaded = true
             syncError = ""
             updateAlerts()
@@ -350,7 +473,13 @@ enum Panel: Identifiable {
         calendar.timeZone = zone
         return calendar.date(byAdding: .day, value: 1, to: Date()).map(dayString)
     }
-    var visible: [PlannerTask] { visibleTasks(in: page, query: search) }
+    var visible: [PlannerTask] {
+        let items = visibleTasks(in: page, query: search)
+        guard page != "Upcoming" || !search.isEmpty else { return items }
+        return items.sorted { lhs, rhs in
+            (lhs.priority == 0 ? 5 : lhs.priority) < (rhs.priority == 0 ? 5 : rhs.priority)
+        }
+    }
     var todayCount: Int { visibleTasks(in: "Today", query: "").filter { !$0.completed }.count }
     func visibleTasks(in page: String, query search: String) -> [PlannerTask] {
         let today = self.today

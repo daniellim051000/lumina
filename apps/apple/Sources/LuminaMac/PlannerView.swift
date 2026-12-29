@@ -1,6 +1,28 @@
 import LuminaCore
 import SwiftUI
 
+enum TaskPriority: Int, CaseIterable {
+    case urgent = 1
+    case high, medium, low
+
+    var label: String {
+        switch self {
+        case .urgent: return "Urgent"
+        case .high: return "High"
+        case .medium: return "Medium"
+        case .low: return "Low"
+        }
+    }
+    var tone: String {
+        switch self {
+        case .urgent: return "coral"
+        case .high: return "amber"
+        case .medium: return "iris"
+        case .low: return "muted"
+        }
+    }
+}
+
 struct TaskList: View {
     @Environment(Store.self) var s
     @Environment(\.accessibilityReduceMotion) var reduce
@@ -60,14 +82,14 @@ struct TaskList: View {
                 ).foregroundStyle(Color.tone("muted")).padding(.vertical, 20)
             }
             let priorities = open.filter { (1...2).contains($0.priority) }
-            if s.page == "Upcoming" {
+            if s.page == "Upcoming" && s.search.isEmpty {
                 let dates = Dictionary(grouping: open) { task in
                     [task.scheduled_on, task.due_on].compactMap { $0 }.filter { $0 > s.today }.min() ?? ""
                 }
                 ForEach(dates.keys.sorted(), id: \.self) { date in group(date, dates[date] ?? []) }
             } else {
                 group("Priority", priorities)
-                group(priorities.isEmpty ? "To do" : "Up next", open.filter { !(1...2).contains($0.priority) })
+                group("To do", open.filter { !(1...2).contains($0.priority) })
             }
             HStack {
                 Image(systemName: "plus").foregroundStyle(Color.tone("accent"))
@@ -83,8 +105,19 @@ struct TaskList: View {
                     Color.tone(captureFocused ? "accent" : "line"), lineWidth: captureFocused ? 1.5 : 1
                 ).allowsHitTesting(false))
             if !done.isEmpty {
-                DisclosureGroup("Completed · \(done.count)", isExpanded: $showDone) { ForEach(done) { row($0) } }
-                    .foregroundStyle(Color.tone("muted"))
+                DisclosureGroup(isExpanded: $showDone) {
+                    VStack(spacing: 0) {
+                        ForEach(done) { task in
+                            row(task)
+                            Divider()
+                        }
+                    }.padding(.top, 6)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("Completed")
+                        Text("\(done.count)").monospacedDigit().font(.caption)
+                    }.padding(.leading, 4).padding(.vertical, 4)
+                }.foregroundStyle(Color.tone("muted"))
             }
         }.animation(reduce ? nil : .easeInOut(duration: 0.18), value: s.visible.map(\.completed))
             .onChange(of: title) { s.saveDraft("quick." + s.page, title) }
@@ -161,9 +194,14 @@ struct TaskList: View {
                     }.font(.caption).foregroundStyle(Color.tone("muted"))
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
-            if task.priority > 0 {
-                Image(systemName: "flag").foregroundStyle(Color.tone(task.priority < 3 ? "coral" : "muted")).help(
-                    "Priority \(task.priority)")
+            if !task.completed, let priority = TaskPriority(rawValue: task.priority) {
+                ViewThatFits(in: .horizontal) {
+                    Label(priority.label, systemImage: "flag").fixedSize()
+                    Image(systemName: "flag")
+                }
+                .foregroundStyle(Color.tone(priority.tone)).font(.caption.weight(.medium))
+                .accessibilityElement(children: .ignore).accessibilityLabel(priority.label + " priority")
+                .help(priority.label + " priority")
             }
         }.padding(.vertical, 11)
             .background(hovered == task.id ? Color.tone("sidebar") : .clear, in: RoundedRectangle(cornerRadius: 6))
