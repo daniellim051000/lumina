@@ -48,7 +48,7 @@ fn choices(
     name: &'static str,
     options: &'static [&'static str],
     current: fn(&TaskView) -> &'static str,
-    set: fn(&mut TaskView, &'static str),
+    set: impl Fn(&mut TaskView, &'static str) + 'static,
 ) -> impl IntoView {
     view! {
         <label class="choice">
@@ -85,7 +85,13 @@ pub fn filters(c: Client) -> Content {
             <div class="filters">
                 <div class="form-row">
                     {choices(c, "Status", &STATES, |v| v.status, |v, x| v.status = x)}
-                    {choices(c, "Date", &DATES, |v| v.date, |v, x| v.date = x)}
+                    {choices(c, "Date", &DATES, |v| v.date, move |v, x| {
+                        v.date = x;
+                        if x == "Custom range" {
+                            if v.start.is_empty() { v.start = s.today.clone(); }
+                            if v.end.is_empty() { v.end = s.today.clone(); }
+                        }
+                    })}
                 </div>
                 <div class="form-row" hidden=move || c.view.with(|v| v.date != "Custom range")>
                     <label>
@@ -105,6 +111,9 @@ pub fn filters(c: Client) -> Content {
                         />
                     </label>
                 </div>
+                <small class="late" hidden=move || c.view.with(|v| {
+                    v.date != "Custom range" || v.end.is_empty() || v.start <= v.end
+                })>"End date must be on or after start."</small>
                 <div class="form-row">
                     {choices(
                         c,
@@ -206,10 +215,10 @@ fn toolbar(c: Client, s: &Snapshot) -> impl IntoView {
                     prop:value=move || c.view.with(|v| v.scope.clone())
                     on:change=move |e| {
                         let value = event_target_value(&e);
-                        if value == "create" {
+                        if matches!(value.as_str(), "create" | "accept") {
                             event_target::<web_sys::HtmlSelectElement>(&e)
                                 .set_value(&c.view.with_untracked(|v| v.scope.clone()));
-                            c.open(Panel::Project(None));
+                            c.open(if value == "create" { Panel::Project(None) } else { Panel::Accept });
                         } else {
                             c.view.update(|v| v.scope = value)
                         }
@@ -223,6 +232,7 @@ fn toolbar(c: Client, s: &Snapshot) -> impl IntoView {
                         .map(|p| view! { <option value=p.id.clone()>{p.name.clone()}</option> })
                         .collect_view()}
                     <option value="create">"+ Create project"</option>
+                    <option value="accept">"Accept invitation"</option>
                 </select>
             </label>
             {move || {
@@ -297,7 +307,6 @@ fn toolbar(c: Client, s: &Snapshot) -> impl IntoView {
             </button>
             <button
                 class="quiet"
-                hidden=move || !list.get()
                 data-do="daily"
                 aria-expanded=move || c.tools.get().to_string()
                 on:click=move |_| c.tools.update(|x| *x = !*x)
@@ -388,7 +397,7 @@ pub fn render(c: Client, s: &Snapshot) -> AnyView {
                         }
                     }}
                 </div>
-                <div class="daily" hidden=move || !list.get() || !c.tools.get()>
+                <div class="daily" hidden=move || !c.tools.get()>
                     <button
                         class="daily-close"
                         aria-label="Close daily tools"

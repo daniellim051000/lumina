@@ -162,10 +162,48 @@
   min-width: 0;
 }
 .daily {
-  position: relative;
+  position: fixed;
+  inset: auto 15px 15px auto;
+  max-height: 88dvh;
+  overflow: auto;
+  width: min(345px, calc(100vw - 30px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 16px;
+  box-shadow: 0 8px 48px #00181833;
+  z-index: 2;
 }
 .daily-close {
-  display: none;
+  display: block;
+  position: absolute;
+  right: 25px;
+  top: 25px;
+  z-index: 1;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 20px;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+/* In List, keep tools beside the feed whenever there is space. */
+@media (min-width: 931px), (min-width: 741px) and (max-width: 830px) {
+  .day-layout > .daily {
+    position: relative;
+    inset: auto;
+    max-height: none;
+    overflow: visible;
+    width: auto;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    z-index: auto;
+  }
+  .day-layout .daily-close {
+    display: none;
+  }
 }
 .filters label {
   display: block;
@@ -533,32 +571,6 @@
   }
   .task-space .day-layout {
     display: block;
-  }
-  .daily {
-    position: fixed;
-    inset: auto 15px 15px auto;
-    max-height: 88dvh;
-    overflow: auto;
-    width: min(345px, calc(100vw - 30px));
-    background: var(--surface);
-    border: 1px solid var(--line);
-    padding: 14px;
-    border-radius: 16px;
-    box-shadow: 0 8px 48px #00181833;
-    z-index: 2;
-  }
-  .daily-close {
-    display: block;
-    position: absolute;
-    right: 25px;
-    top: 25px;
-    z-index: 1;
-    color: var(--ink);
-    background: var(--surface);
-    font-size: 20px;
-    border-radius: 50%;
-    width: 32px;
-    height: 32px;
   }
   .daily .coast {
     aspect-ratio: 3.5;

@@ -297,6 +297,17 @@ impl Client {
             s.remaining_seconds = s.duration_seconds
         }
         let first = self.profile().is_none();
+        let former_member = self.view.with_untracked(|view| {
+            !matches!(view.assignee.as_str(), "" | "self" | "unassigned")
+                && !projects
+                    .items
+                    .iter()
+                    .flat_map(|p| &p.members)
+                    .any(|m| m.id == view.assignee)
+        });
+        if former_member {
+            self.view.update(|v| v.assignee.clear());
+        }
         if let Some(id) = self.view.with_untracked(TaskView::project)
             && !projects.items.iter().any(|p| p.id == id)
         {
@@ -308,6 +319,12 @@ impl Client {
                 .as_ref()
                 .is_none_or(|id| projects.items.iter().any(|p| &p.id == id))
         });
+        if let Some(Panel::Comments(id)) = self.panel.get_untracked()
+            && !tasks.iter().any(|t| t.id == id && t.project_id.is_some())
+        {
+            self.close();
+            self.notify("This conversation is no longer available.");
+        }
         let next = Snapshot {
             ready: true,
             profile: Some(profile.clone()),

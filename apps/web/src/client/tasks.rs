@@ -378,7 +378,7 @@ pub fn editor(
                     .parent_id
                     .is_none()
                     .then(|| link(c, "Add subtask", Panel::Task(None, Some(id.clone()))))}
-                {link(c, "Comments", Panel::Comments(id.clone()))}
+                {task.project_id.is_some().then(|| link(c, "Comments", Panel::Comments(id.clone())))}
                 {delete(
                     c,
                     "Delete task",
