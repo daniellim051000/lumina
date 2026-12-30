@@ -13,7 +13,8 @@ macro_rules! readable {
 macro_rules! task_json {
     () => {
         "to_jsonb(t) || jsonb_build_object(
-            'created_by', coalesce(t.created_by,'00000000-0000-0000-0000-000000000000'::uuid)
+            'created_by', coalesce(t.created_by,'00000000-0000-0000-0000-000000000000'::uuid),
+            'created_at', to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')
         )"
     };
 }
@@ -85,6 +86,11 @@ impl TaskFields {
         if fields.assignee.is_some() && fields.project.is_none() {
             return Err(invalid("Assignment requires a project."));
         }
+        if let (Some(start), Some(due)) = (fields.scheduled, fields.due)
+            && start > due
+        {
+            return Err(invalid("The scheduled date cannot be after the due date."));
+        }
         Ok(fields)
     }
 }
@@ -100,8 +106,8 @@ pub(super) async fn create(
         member(&mut tx, project, actor.user_id).await?;
     }
     let id = Uuid::now_v7();
-    sqlx::query("INSERT INTO tasks(id,created_by,title,notes,project_id,assignee_id,parent_id,labels,priority,scheduled_on,due_on,reminder_at,recurrence,completed,completed_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,CASE WHEN $14 THEN now() END)")
+    sqlx::query("INSERT INTO tasks(id,created_by,title,notes,project_id,assignee_id,parent_id,labels,priority,scheduled_on,due_on,reminder_at,recurrence,completed,completed_at,in_progress)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,CASE WHEN $14 THEN now() END,$15)")
         .bind(id)
         .bind(actor.user_id)
         .bind(input.title)
@@ -116,6 +122,7 @@ pub(super) async fn create(
         .bind(fields.reminder)
         .bind(input.recurrence)
         .bind(input.completed)
+        .bind(!input.completed && input.in_progress.unwrap_or(false))
         .execute(&mut *tx).await?;
     if input.completed {
         next_occurrence(&mut tx, id, actor.user_id).await?;
@@ -167,7 +174,7 @@ pub(super) async fn edit(
         return Err(invalid("A task's project cannot change."));
     }
     sqlx::query("UPDATE tasks SET title=$2,notes=$3,assignee_id=$4,parent_id=$5,labels=$6,priority=$7,
-        scheduled_on=$8,due_on=$9,reminder_at=$10,recurrence=$11,completed=$12,
+        scheduled_on=$8,due_on=$9,reminder_at=$10,recurrence=$11,completed=$12,in_progress=$13,
         completed_at=CASE WHEN $12 THEN coalesce(completed_at,now()) END,version=version+1 WHERE id=$1")
         .bind(id)
         .bind(input.title)
@@ -181,6 +188,7 @@ pub(super) async fn edit(
         .bind(fields.reminder)
         .bind(input.recurrence)
         .bind(input.completed)
+        .bind(!input.completed && input.in_progress.or(old.in_progress).unwrap_or(false))
         .execute(&mut *tx).await?;
     if input.completed && !old.completed {
         next_occurrence(&mut tx, id, actor.user_id).await?;
@@ -230,10 +238,14 @@ pub(super) async fn bulk(
         if old.completed == input.completed {
             continue;
         }
-        sqlx::query("UPDATE tasks SET completed=$2,completed_at=CASE WHEN $2 THEN now() END,version=version+1 WHERE id=$1")
+        sqlx::query(
+            "UPDATE tasks SET completed=$2,in_progress=false,
+            completed_at=CASE WHEN $2 THEN now() END,version=version+1 WHERE id=$1",
+        )
         .bind(id)
         .bind(input.completed)
-        .execute(&mut *tx).await?;
+        .execute(&mut *tx)
+        .await?;
         if input.completed {
             next_occurrence(&mut tx, id, actor.user_id).await?;
         }
