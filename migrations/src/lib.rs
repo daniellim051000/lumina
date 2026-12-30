@@ -1,3 +1,4 @@
+pub use sea_orm_migration::MigratorTrait;
 use sea_orm_migration::prelude::*;
 pub struct Migrator;
 
@@ -8,7 +9,34 @@ impl MigratorTrait for Migrator {
             Box::new(Foundation),
             Box::new(JournalPages),
             Box::new(JournalPreviews),
+            Box::new(TaskProgress),
         ]
+    }
+}
+
+struct TaskProgress;
+impl MigrationName for TaskProgress {
+    fn name(&self) -> &str {
+        "m20261230_000004_task_progress"
+    }
+}
+#[async_trait::async_trait]
+impl MigrationTrait for TaskProgress {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.get_connection()
+            .execute_unprepared(
+                "ALTER TABLE tasks
+                    ADD COLUMN in_progress boolean NOT NULL DEFAULT false,
+                    ADD CONSTRAINT tasks_progress_check CHECK (NOT (completed AND in_progress))",
+            )
+            .await?;
+        Ok(())
+    }
+    async fn down(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.get_connection()
+            .execute_unprepared("ALTER TABLE tasks DROP COLUMN in_progress")
+            .await?;
+        Ok(())
     }
 }
 

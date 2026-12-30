@@ -43,6 +43,11 @@ impl Api {
         User { id, token }
     }
     async fn req(&self, u: &User, method: &str, path: &str, body: Value, status: u16) -> Value {
+        let (got, result) = self.send(u, method, path, body).await;
+        assert_eq!(got, status, "{method} {path}: {result}");
+        result
+    }
+    async fn send(&self, u: &User, method: &str, path: &str, body: Value) -> (u16, Value) {
         let r = Request::builder()
             .method(method)
             .uri(format!("/api/v1{path}"))
@@ -54,13 +59,7 @@ impl Api {
         let res = self.app.clone().oneshot(r).await.unwrap();
         let got = res.status().as_u16();
         let bytes = to_bytes(res.into_body(), 4 * 1024 * 1024).await.unwrap();
-        assert_eq!(
-            got,
-            status,
-            "{method} {path}: {}",
-            String::from_utf8_lossy(&bytes)
-        );
-        serde_json::from_slice(&bytes).unwrap()
+        (got, serde_json::from_slice(&bytes).unwrap())
     }
     async fn project(&self, a: &User, b: &User) -> Uuid {
         let mut tx = self.db.begin().await.unwrap();
@@ -87,6 +86,221 @@ fn task() -> Value {
 }
 
 #[tokio::test]
+async fn task_progress_upgrade_preserves_legacy_rows_and_reverses() {
+    use migration::{Migrator, MigratorTrait};
+    use sea_orm::{ConnectionTrait, Database, TransactionTrait};
+
+    let cfg = App::load_config(&Environment::Test).await.unwrap();
+    let db = Database::connect(cfg.database.uri).await.unwrap();
+    // Exercise the actual migrator without changing the schema used by other tests.
+    let tx = db.begin().await.unwrap();
+    let schema = format!("progress_{}", Uuid::now_v7().simple());
+    tx.execute_unprepared(&format!(
+        "CREATE SCHEMA {schema}; SET LOCAL search_path TO {schema}"
+    ))
+    .await
+    .unwrap();
+    Migrator::up(&tx, Some(3)).await.unwrap();
+    tx.execute_unprepared(
+        "INSERT INTO users(id,email,password_hash,name) VALUES(gen_random_uuid(),'legacy@lumina.test','test','Legacy');
+         INSERT INTO tasks(id,title,created_by,completed,completed_at,version)
+         SELECT gen_random_uuid(),'Legacy',id,done,CASE WHEN done THEN now() END,7
+         FROM users CROSS JOIN (VALUES(true),(false)) AS states(done);
+         CREATE TABLE originals AS SELECT id,to_jsonb(t) AS data FROM tasks t;"
+    ).await.unwrap();
+    Migrator::up(&tx, Some(1)).await.unwrap();
+    tx.execute_unprepared(
+        "DO $$ BEGIN
+            IF (SELECT count(*) FROM tasks t JOIN originals o USING(id)
+                WHERE t.in_progress IS FALSE AND to_jsonb(t)-'in_progress'=o.data) <> 2 THEN
+                RAISE EXCEPTION 'Upgrade changed legacy task data';
+            END IF;
+            UPDATE tasks SET in_progress=true WHERE NOT completed;
+            BEGIN
+                UPDATE tasks SET in_progress=true WHERE completed;
+                RAISE EXCEPTION 'Accepted conflicting task states';
+            EXCEPTION WHEN check_violation THEN NULL;
+            END;
+            BEGIN
+                UPDATE tasks SET in_progress=NULL;
+                RAISE EXCEPTION 'Accepted null task progress';
+            EXCEPTION WHEN not_null_violation THEN NULL;
+            END;
+        END $$;",
+    )
+    .await
+    .unwrap();
+    Migrator::down(&tx, Some(1)).await.unwrap();
+    tx.execute_unprepared(
+        "DO $$ BEGIN
+            IF (SELECT count(*) FROM tasks t JOIN originals o USING(id) WHERE to_jsonb(t)=o.data) <> 2 THEN
+                RAISE EXCEPTION 'Rollback changed legacy task data';
+            END IF;
+        END $$;"
+    ).await.unwrap();
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn task_progress_legacy_edits_dates_and_scope() {
+    let api = Api::boot().await;
+    let owner = api.user().await;
+    let other = api.user().await;
+    let project = api.project(&owner, &other).await;
+    let mut input = task();
+    input["scheduled_on"] = json!("2027-01-02");
+    input["due_on"] = json!("2027-01-01");
+    api.req(&owner, "POST", "/tasks", input.clone(), 422).await;
+    input["due_on"] = input["scheduled_on"].clone();
+    let created = api.req(&owner, "POST", "/tasks", input.clone(), 200).await;
+    let path = format!("/tasks/{}", created["id"].as_str().unwrap());
+    assert_eq!(created["in_progress"], false);
+    let stamp = created["created_at"].as_str().unwrap();
+    let instant = chrono::DateTime::parse_from_rfc3339(stamp).unwrap();
+    assert_eq!(instant.offset().local_minus_utc(), 0);
+
+    input["version"] = json!(1);
+    input["in_progress"] = json!(true);
+    api.req(&other, "PUT", &path, input.clone(), 404).await;
+    input["project_id"] = json!(project);
+    api.req(&owner, "PUT", &path, input.clone(), 422).await;
+    input["project_id"] = Value::Null;
+    input["due_on"] = json!("2027-01-01");
+    api.req(&owner, "PUT", &path, input.clone(), 422).await;
+    input["due_on"] = Value::Null;
+    let active = api.req(&owner, "PUT", &path, input.clone(), 200).await;
+    assert_eq!(active["in_progress"], true);
+
+    input.as_object_mut().unwrap().remove("in_progress");
+    input["title"] = json!("From an older client");
+    api.req(&owner, "PUT", &path, input.clone(), 409).await;
+    input["version"] = json!(2);
+    let edited = api.req(&owner, "PUT", &path, input.clone(), 200).await;
+    assert_eq!(edited["in_progress"], true);
+    assert_eq!(edited["created_at"], stamp);
+    assert_eq!(
+        api.req(&owner, "GET", "/tasks", Value::Null, 200).await["items"],
+        json!([edited])
+    );
+    assert_eq!(
+        api.req(&other, "GET", "/tasks", Value::Null, 200).await["items"],
+        json!([])
+    );
+
+    input["version"] = json!(3);
+    input["completed"] = json!(true);
+    let done = api.req(&owner, "PUT", &path, input.clone(), 200).await;
+    assert_eq!(done["in_progress"], false);
+    assert!(done["completed_at"].is_string());
+    input["version"] = json!(4);
+    input["completed"] = json!(false);
+    let reopened = api.req(&owner, "PUT", &path, input.clone(), 200).await;
+    assert_eq!(reopened["in_progress"], false);
+    assert!(reopened["completed_at"].is_null());
+
+    input["completed"] = json!(true);
+    input["in_progress"] = json!(true);
+    input["version"] = json!(5);
+    let done = api.req(&owner, "PUT", &path, input.clone(), 200).await;
+    assert_eq!(done["in_progress"], false);
+    input["completed"] = json!(false);
+    input["version"] = json!(6);
+    let resumed = api.req(&owner, "PUT", &path, input.clone(), 200).await;
+    assert_eq!(resumed["in_progress"], true);
+    assert!(resumed["completed_at"].is_null());
+    input["version"] = json!(7);
+    input["in_progress"] = json!(false);
+    let todo = api.req(&owner, "PUT", &path, input, 200).await;
+    assert_eq!(todo["in_progress"], false);
+    assert_eq!(todo["created_at"], stamp);
+}
+
+#[tokio::test]
+async fn concurrent_bulk_completions_transfer_recurrence_once() {
+    let api = Api::boot().await;
+    let owner = api.user().await;
+    let member = api.user().await;
+    let project = api.project(&owner, &member).await;
+    let mut input = task();
+    input["project_id"] = json!(project);
+    input["in_progress"] = json!(true);
+    input["recurrence"] = json!("daily");
+    input["due_on"] = json!("2027-01-01");
+    let active = api.req(&owner, "POST", "/tasks", input, 200).await;
+    assert_eq!(active["in_progress"], true);
+    let id = &active["id"];
+    let bulk =
+        |version, completed| json!({"tasks":[{"id":id,"version":version}],"completed":completed});
+    // A bulk reopen leaves an already open task's progress and version untouched.
+    api.req(&member, "POST", "/tasks/bulk", bulk(1, false), 200)
+        .await;
+    let before = api.req(&member, "GET", "/tasks", Value::Null, 200).await;
+    assert_eq!(before["items"][0], active);
+    let (a, b) = tokio::join!(
+        api.send(&owner, "POST", "/tasks/bulk", bulk(1, true)),
+        api.send(&member, "POST", "/tasks/bulk", bulk(1, true))
+    );
+    let mut results = [a, b];
+    results.sort_by_key(|r| r.0);
+    assert_eq!(results[0].0, 200);
+    assert_eq!(results[1].0, 409);
+    assert_eq!(results[1].1["code"], "conflict");
+    let after = api.req(&member, "GET", "/tasks", Value::Null, 200).await;
+    let rows = after["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    let done = rows.iter().find(|t| t["id"] == *id).unwrap();
+    assert_eq!(done["completed"], true);
+    assert_eq!(done["in_progress"], false);
+    assert_eq!(done["recurrence"], "none");
+    assert_eq!(done["created_at"], active["created_at"]);
+    let next = rows.iter().find(|t| t["id"] != *id).unwrap();
+    assert_eq!(next["completed"], false);
+    assert_eq!(next["in_progress"], false);
+    assert_eq!(next["recurrence"], "daily");
+    assert_eq!(next["due_on"], "2027-01-02");
+    assert!(next["created_at"].is_string());
+
+    api.req(&owner, "POST", "/tasks/bulk", bulk(2, false), 200)
+        .await;
+    let reopened = api.req(&member, "GET", "/tasks", Value::Null, 200).await;
+    let old = reopened["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == *id)
+        .unwrap();
+    assert_eq!(old["in_progress"], false);
+    assert_eq!(old["completed"], false);
+    assert!(old["completed_at"].is_null());
+    api.req(&member, "POST", "/tasks/bulk", bulk(3, true), 200)
+        .await;
+    let final_list = api.req(&owner, "GET", "/tasks", Value::Null, 200).await;
+    let rows = final_list["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.contains(next));
+}
+
+#[tokio::test]
+async fn completed_creation_clears_progress_on_both_occurrences() {
+    let api = Api::boot().await;
+    let user = api.user().await;
+    let mut input = task();
+    input["completed"] = json!(true);
+    input["in_progress"] = json!(true);
+    input["recurrence"] = json!("weekly");
+    let created = api.req(&user, "POST", "/tasks", input, 200).await;
+    assert_eq!(created["completed"], true);
+    assert_eq!(created["in_progress"], false);
+    assert_eq!(created["recurrence"], "none");
+    let all: Tasks =
+        serde_json::from_value(api.req(&user, "GET", "/tasks", Value::Null, 200).await).unwrap();
+    assert_eq!(all.items.len(), 2);
+    let open = all.items.iter().find(|t| !t.completed).unwrap();
+    assert_eq!(open.in_progress, Some(false));
+    assert_eq!(open.recurrence, "weekly");
+}
+
+#[tokio::test]
 async fn shared_tasks_bulk_conflicts_recurrence_and_permission_loss() {
     let api = Api::boot().await;
     let a = api.user().await;
@@ -98,6 +312,7 @@ async fn shared_tasks_bulk_conflicts_recurrence_and_permission_loss() {
     i["assignee_id"] = json!(b.id);
     i["scheduled_on"] = json!("2028-01-31");
     i["recurrence"] = json!("monthly");
+    i["in_progress"] = json!(true);
     api.req(&outsider, "POST", "/tasks", i.clone(), 404).await;
     let t = api.req(&a, "POST", "/tasks", i.clone(), 200).await;
     let id = t["id"].as_str().unwrap();
@@ -118,10 +333,16 @@ async fn shared_tasks_bulk_conflicts_recurrence_and_permission_loss() {
     let bulk =
         json!({"tasks":[{"id":id,"version":1},{"id":child["id"],"version":9}],"completed":true});
     api.req(&a, "POST", "/tasks/bulk", bulk, 409).await;
+    let unchanged = api.req(&b, "GET", "/tasks", Value::Null, 200).await;
+    assert!(unchanged["items"].as_array().unwrap().contains(&t));
+    let mut personal = task();
+    personal["version"] = json!(1);
+    api.req(&a, "PUT", &url, personal, 422).await;
     i["version"] = json!(1);
     i["completed"] = json!(true);
     let result = api.req(&b, "PUT", &url, i.clone(), 200).await;
     assert_eq!(result["version"], 2);
+    assert_eq!(result["in_progress"], false);
     api.req(&b, "PUT", &url, i.clone(), 409).await;
     api.req(&outsider, "PUT", &url, i, 404).await;
     let tasks: Tasks = serde_json::from_value(
@@ -134,7 +355,9 @@ async fn shared_tasks_bulk_conflicts_recurrence_and_permission_loss() {
         tasks
             .items
             .iter()
-            .any(|t| t.scheduled_on.as_deref() == Some("2028-02-29") && !t.completed)
+            .any(|t| t.scheduled_on.as_deref() == Some("2028-02-29")
+                && !t.completed
+                && t.in_progress == Some(false))
     );
     let focus = api
         .req(
@@ -153,6 +376,12 @@ async fn shared_tasks_bulk_conflicts_recurrence_and_permission_loss() {
         .await
         .unwrap();
     assert!(api.req(&b, "GET", "/focus", Value::Null, 200).await["session"]["task_id"].is_null());
+    assert_eq!(
+        api.req(&b, "GET", "/tasks", Value::Null, 200).await["items"],
+        json!([])
+    );
+    let reopen = json!({"tasks":[{"id":id,"version":2}],"completed":false});
+    api.req(&b, "POST", "/tasks/bulk", reopen, 404).await;
     api.req(&b, "DELETE", &format!("{url}?version=2"), Value::Null, 404)
         .await;
     api.req(
