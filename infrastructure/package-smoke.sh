@@ -61,7 +61,16 @@ curl --retry 12 --retry-all-errors --retry-delay 1 -fsS "$APP_ORIGIN/health/read
 curl -fsS "$APP_ORIGIN/" | grep -q TrunkApplicationStarted
 post=(curl -fsS -H "Origin: $APP_ORIGIN" -H 'X-Lumina: 1' -H 'Content-Type: application/json')
 "${post[@]}" -c "$dir/cookies" --data '{"email":"demo@lumina.test","password":"LuminaDemo!42"}' "$APP_ORIGIN/api/v1/auth/login" -o /dev/null
-curl -fsS -b "$dir/cookies" "$APP_ORIGIN/api/v1/tasks" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)["items"])>=6'
+curl -fsS -b "$dir/cookies" "$APP_ORIGIN/api/v1/tasks" | python3 -c '
+from datetime import datetime
+import json, sys
+tasks = json.load(sys.stdin)["items"]
+assert len(tasks) >= 6
+for t in tasks:
+    assert isinstance(t["in_progress"], bool)
+    assert not (t["completed"] and t["in_progress"])
+    assert datetime.fromisoformat(t["created_at"].replace("Z", "+00:00")).tzinfo is not None
+'
 "${post[@]}" --data '{"email":"demo@lumina.test"}' "$APP_ORIGIN/api/v1/auth/forgot" -o /dev/null
 "${post[@]}" -b "$dir/cookies" --data '{}' "$APP_ORIGIN/api/v1/auth/logout" -o /dev/null
 for _ in {1..60}; do

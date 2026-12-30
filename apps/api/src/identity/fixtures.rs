@@ -43,8 +43,20 @@ async fn populate(ctx: &AppContext) -> ApiResult<()> {
         .await?;
         if let Some(user) = existing {
             journal_examples(&mut tx, user).await?;
-            tx.commit().await?;
         }
+        // Only extend an account we seeded ourselves. Serialize repeated
+        // seeds and never replace tasks a tester edited or removed.
+        let demo: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM users u WHERE email='demo@lumina.test'
+             AND EXISTS (SELECT FROM audit_log WHERE actor_id=u.id AND action='demo.journal')
+             FOR UPDATE",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(user) = demo {
+            task_examples(&mut tx, user).await?;
+        }
+        tx.commit().await?;
         return Ok(());
     }
     let studio = new_id();
@@ -150,6 +162,7 @@ async fn populate(ctx: &AppContext) -> ApiResult<()> {
         .execute(&mut *tx)
         .await?;
     journal_examples(&mut tx, id).await?;
+    task_examples(&mut tx, id).await?;
     for days in [1, 2, 4] {
         sqlx::query(
             "INSERT INTO focus_sessions(id,user_id,task_id,kind,status,duration_seconds,
@@ -175,6 +188,35 @@ async fn populate(ctx: &AppContext) -> ApiResult<()> {
     }
     tx.commit().await?;
     Ok(())
+}
+
+async fn task_examples(db: &mut PgConnection, user: Uuid) -> ApiResult<()> {
+    if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT FROM audit_log WHERE actor_id=$1 AND action='demo.tasks')",
+    )
+    .bind(user)
+    .fetch_one(&mut *db)
+    .await?
+    {
+        return Ok(());
+    }
+    let outline = new_id();
+    sqlx::query(
+        "WITH local_day AS (SELECT (now() AT TIME ZONE timezone)::date AS today FROM users WHERE id=$1)
+         INSERT INTO tasks(id,created_by,title,labels,priority,scheduled_on,due_on,in_progress)
+         SELECT $2::uuid,$1,'Outline the next audio walk',ARRAY['Writing'],2,today,today+2,true FROM local_day
+         UNION ALL
+         SELECT $3::uuid,$1,'Return the borrowed microphone',ARRAY['Errands'],3,NULL,today-1,false FROM local_day
+         UNION ALL
+         SELECT $4::uuid,$1,'Find a quieter route to the market',ARRAY['Outdoors'],0,NULL,NULL,false",
+    )
+    .bind(user)
+    .bind(outline)
+    .bind(new_id())
+    .bind(new_id())
+    .execute(&mut *db)
+    .await?;
+    audit(db, Some(user), "demo.tasks", outline).await
 }
 
 async fn journal_examples(db: &mut PgConnection, user: Uuid) -> ApiResult<()> {

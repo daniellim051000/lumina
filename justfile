@@ -85,6 +85,7 @@ observability:
 journey: build-api
     cd apps/api && ../../target/debug/lumina-api db migrate -e test
     cargo test --workspace --all-features --locked --test journey -- --ignored
+    cargo test --workspace --all-features --locked --test task_journey -- --ignored
 
 restore-test:
     bash infrastructure/restore-test.sh
