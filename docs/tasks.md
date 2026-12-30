@@ -2,6 +2,11 @@
 
 Open **Tasks** for your personal work and projects. Each new session starts in **List** with all open tasks you can access. Change the layout to see the same work by status or on a calendar. Edits appear in all three layouts and sync to other signed-in devices.
 
+| Preview | List | Board | Calendar |
+| --- | --- | --- | --- |
+| Web | [Light](images/tasks-list-light.png) | [Dark](images/tasks-board-dark.png) | [Light](images/tasks-calendar-light.png) |
+| Mac | [Dark](../apps/apple/Review/List-dark.png) | [Light](../apps/apple/Review/Board-light.png) | [Dark](../apps/apple/Review/Calendar-dark.png) |
+
 ## Choose a layout
 
 | Layout | What to try |
@@ -14,7 +19,9 @@ Use the project selector to see only **Personal** tasks or a single project's ta
 
 Search matches task titles, notes and labels within the active filters. For example, choose a project, filter by assignee, then search for a label. If a task seems to be missing, clear the filters, check the date range and include completed tasks. A task may leave a filtered view when you change its status or date.
 
-**Quick capture** starts a personal task without a date. In [Journal](journal.md), **Create task** copies just the checkbox text into a separate personal task. Checking off either item leaves the other unchanged.
+**Quick capture** starts a personal task without a date. To add a task directly to a project, select the project and type in the field above the list. Press Return to save. The field keeps a separate draft for each project. Comments are available on shared tasks.
+
+In [Journal](journal.md), **Create task** copies just the checkbox text into a separate personal task. Checking off either item leaves the other unchanged.
 
 ## Dates and deadlines
 
