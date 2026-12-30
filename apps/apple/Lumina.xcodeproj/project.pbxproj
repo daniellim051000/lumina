@@ -1,0 +1,454 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		152E3CF82A290DAC466DE2A9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 317DDBA659086F9059B6DD12 /* Assets.xcassets */; };
+		32BA50CE0E730A99E9C6E0D7 /* Editors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B72FB9C43B4D19940EB1339 /* Editors.swift */; };
+		4750B813A88F485FB2C09C8F /* JournalMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5462B72E26745F4B8EE7793 /* JournalMedia.swift */; };
+		E32DEB2583F14C03854E80F1 /* JournalPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE49C179E8D64506975501E9 /* JournalPalette.swift */; };
+		4A7E1FD529554716BAB0F5A2 /* JournalText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D1C6A73B82E4B6EB6086E50 /* JournalText.swift */; };
+		B12AAA788ED04565951E739E /* JournalCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1407925400D43C3B364B262 /* JournalCanvas.swift */; };
+		2C97E0CD451C46C79B445020 /* JournalWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED7C35DB1C594A6CBAD62EB5 /* JournalWorkspace.swift */; };
+		CC721F088F37406BA098BBA4 /* JournalBlocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753E0D1C9BB84F5E880F7BCD /* JournalBlocks.swift */; };
+		9EFC973363234F4882A4976F /* JournalBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1BDFB4F48C54FC2ACAEF913 /* JournalBook.swift */; };
+		491CDA167EC5C18CA9B4D640 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C8C0D3C0E318F5B82FD0AB /* AccountView.swift */; };
+		53BFFF5786D88872E6DB811C /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9075BDD96F5B51C93B118A6B /* Store.swift */; };
+		58721883833339A0BA7896D4 /* LuminaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C35F5BAAF4FFB23DBAD2D2C /* LuminaApp.swift */; };
+		7B928EB936576730C01EC425 /* lumina.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5079D2BDF5EB653AC5B1B757 /* lumina.svg */; };
+		A4435FB2F937B493A52AF152 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507A4250566C46503439B0CA /* LoginView.swift */; };
+		A4ACFD565A050A284498A301 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4FABA13E5152B78389251328 /* Cocoa.framework */; };
+		AE6C3269CF824ED4E78E799F /* PlannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B50B43A69D6D941A3D4C40 /* PlannerView.swift */; };
+		CA6C3269CF824ED4E78E7990 /* TaskWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB50B43A69D6D941A3D4C40 /* TaskWorkspace.swift */; };
+		CA6C3269CF824ED4E78E7991 /* TaskModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB50B43A69D6D941A3D4C41 /* TaskModule.swift */; };
+		CA6C3269CF824ED4E78E7992 /* TaskCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB50B43A69D6D941A3D4C42 /* TaskCalendar.swift */; };
+		C4E8CE91C9D5B648A469E669 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21BF67D6DF99587904608B36 /* Design.swift */; };
+		DCB15946D3AE42E410440AF8 /* tokens.json in Resources */ = {isa = PBXBuildFile; fileRef = C95F25CAB55846AA34A1E42F /* tokens.json */; };
+		E5965388EB8E3F679C3E26E4 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B839AD22E2E9E3C22028B8AD /* ActivityView.swift */; };
+		EA5590638ADAA055BD365E1E /* LuminaCore in Frameworks */ = {isa = PBXBuildFile; productRef = ABB6780E011E9054730F407B /* LuminaCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		05B50B43A69D6D941A3D4C40 /* PlannerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PlannerView.swift; path = Sources/LuminaMac/PlannerView.swift; sourceTree = "<group>"; };
+		CAB50B43A69D6D941A3D4C40 /* TaskWorkspace.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TaskWorkspace.swift; path = Sources/LuminaMac/TaskWorkspace.swift; sourceTree = "<group>"; };
+		CAB50B43A69D6D941A3D4C41 /* TaskModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TaskModule.swift; path = Sources/LuminaMac/TaskModule.swift; sourceTree = "<group>"; };
+		CAB50B43A69D6D941A3D4C42 /* TaskCalendar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TaskCalendar.swift; path = Sources/LuminaMac/TaskCalendar.swift; sourceTree = "<group>"; };
+		0C35F5BAAF4FFB23DBAD2D2C /* LuminaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LuminaApp.swift; path = Sources/LuminaMac/LuminaApp.swift; sourceTree = "<group>"; };
+		149BECDB1C3F9B8598589FB0 /* Lumina.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Lumina.entitlements; sourceTree = "<group>"; };
+		21BF67D6DF99587904608B36 /* Design.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Design.swift; path = Sources/LuminaMac/Design.swift; sourceTree = "<group>"; };
+		317DDBA659086F9059B6DD12 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4FABA13E5152B78389251328 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
+		5079D2BDF5EB653AC5B1B757 /* lumina.svg */ = {isa = PBXFileReference; includeInIndex = 1; name = lumina.svg; path = Sources/LuminaMac/Resources/lumina.svg; sourceTree = "<group>"; };
+		507A4250566C46503439B0CA /* LoginView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LoginView.swift; path = Sources/LuminaMac/LoginView.swift; sourceTree = "<group>"; };
+		6B72FB9C43B4D19940EB1339 /* Editors.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Editors.swift; path = Sources/LuminaMac/Editors.swift; sourceTree = "<group>"; };
+		F5462B72E26745F4B8EE7793 /* JournalMedia.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalMedia.swift; path = Sources/LuminaMac/JournalMedia.swift; sourceTree = "<group>"; };
+		DE49C179E8D64506975501E9 /* JournalPalette.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalPalette.swift; path = Sources/LuminaMac/JournalPalette.swift; sourceTree = "<group>"; };
+		2D1C6A73B82E4B6EB6086E50 /* JournalText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalText.swift; path = Sources/LuminaMac/JournalText.swift; sourceTree = "<group>"; };
+		D1407925400D43C3B364B262 /* JournalCanvas.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalCanvas.swift; path = Sources/LuminaMac/JournalCanvas.swift; sourceTree = "<group>"; };
+		ED7C35DB1C594A6CBAD62EB5 /* JournalWorkspace.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalWorkspace.swift; path = Sources/LuminaMac/JournalWorkspace.swift; sourceTree = "<group>"; };
+		753E0D1C9BB84F5E880F7BCD /* JournalBlocks.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalBlocks.swift; path = Sources/LuminaMac/JournalBlocks.swift; sourceTree = "<group>"; };
+		E1BDFB4F48C54FC2ACAEF913 /* JournalBook.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = JournalBook.swift; path = Sources/LuminaMac/JournalBook.swift; sourceTree = "<group>"; };
+		73C8C0D3C0E318F5B82FD0AB /* AccountView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AccountView.swift; path = Sources/LuminaMac/AccountView.swift; sourceTree = "<group>"; };
+		9075BDD96F5B51C93B118A6B /* Store.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Store.swift; path = Sources/LuminaMac/Store.swift; sourceTree = "<group>"; };
+		9E9897A010544FA0CF765A3D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B2ACD3E56D7881E227807AB3 /* Lumina.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lumina.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B839AD22E2E9E3C22028B8AD /* ActivityView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ActivityView.swift; path = Sources/LuminaMac/ActivityView.swift; sourceTree = "<group>"; };
+		C95F25CAB55846AA34A1E42F /* tokens.json */ = {isa = PBXFileReference; includeInIndex = 1; name = tokens.json; path = Sources/LuminaMac/Resources/tokens.json; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0CC3D619E7C5055C50F721DD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A4ACFD565A050A284498A301 /* Cocoa.framework in Frameworks */,
+				EA5590638ADAA055BD365E1E /* LuminaCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9DB5555B42A8791DB8CA7E50 = {
+			isa = PBXGroup;
+			children = (
+				E27923825474FFED38585DA9 /* Products */,
+				D83465254044D7F9B5999BF9 /* Frameworks */,
+				C0F1FE8E9D63EE714615B35E /* Sources */,
+				9E9897A010544FA0CF765A3D /* Info.plist */,
+				149BECDB1C3F9B8598589FB0 /* Lumina.entitlements */,
+				317DDBA659086F9059B6DD12 /* Assets.xcassets */,
+			);
+			sourceTree = "<group>";
+		};
+		C0F1FE8E9D63EE714615B35E /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				73C8C0D3C0E318F5B82FD0AB /* AccountView.swift */,
+				B839AD22E2E9E3C22028B8AD /* ActivityView.swift */,
+				21BF67D6DF99587904608B36 /* Design.swift */,
+				6B72FB9C43B4D19940EB1339 /* Editors.swift */,
+				F5462B72E26745F4B8EE7793 /* JournalMedia.swift */,
+				DE49C179E8D64506975501E9 /* JournalPalette.swift */,
+				2D1C6A73B82E4B6EB6086E50 /* JournalText.swift */,
+				D1407925400D43C3B364B262 /* JournalCanvas.swift */,
+				ED7C35DB1C594A6CBAD62EB5 /* JournalWorkspace.swift */,
+				753E0D1C9BB84F5E880F7BCD /* JournalBlocks.swift */,
+				E1BDFB4F48C54FC2ACAEF913 /* JournalBook.swift */,
+				507A4250566C46503439B0CA /* LoginView.swift */,
+				0C35F5BAAF4FFB23DBAD2D2C /* LuminaApp.swift */,
+				05B50B43A69D6D941A3D4C40 /* PlannerView.swift */,
+				CAB50B43A69D6D941A3D4C40 /* TaskWorkspace.swift */,
+				CAB50B43A69D6D941A3D4C41 /* TaskModule.swift */,
+				CAB50B43A69D6D941A3D4C42 /* TaskCalendar.swift */,
+				9075BDD96F5B51C93B118A6B /* Store.swift */,
+				5079D2BDF5EB653AC5B1B757 /* lumina.svg */,
+				C95F25CAB55846AA34A1E42F /* tokens.json */,
+			);
+			name = Sources;
+			sourceTree = "<group>";
+		};
+		CC4C5817A2384445810A0C54 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				4FABA13E5152B78389251328 /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		D83465254044D7F9B5999BF9 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				CC4C5817A2384445810A0C54 /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		E27923825474FFED38585DA9 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B2ACD3E56D7881E227807AB3 /* Lumina.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5F328868EDBC043CF1C71DA8 /* Lumina */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 855479E1BD8EAFB0836A8656 /* Build configuration list for PBXNativeTarget "Lumina" */;
+			buildPhases = (
+				F729EADDFF8337B25EDA42EE /* Validate Release API address */,
+				6262431BEE542B06C4F27B45 /* Sources */,
+				0CC3D619E7C5055C50F721DD /* Frameworks */,
+				B6CC280DA606CFE67F7A4402 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Lumina;
+			packageProductDependencies = (
+				ABB6780E011E9054730F407B /* LuminaCore */,
+			);
+			productName = Lumina;
+			productReference = B2ACD3E56D7881E227807AB3 /* Lumina.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0C11BD302280DF0F8AF69E93 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 464DA62394B8CDF8B32C73CE /* Build configuration list for PBXProject "Lumina" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 9DB5555B42A8791DB8CA7E50;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				E4C2649A76374202AD7E826F /* XCLocalSwiftPackageReference "." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E27923825474FFED38585DA9 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5F328868EDBC043CF1C71DA8 /* Lumina */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B6CC280DA606CFE67F7A4402 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B928EB936576730C01EC425 /* lumina.svg in Resources */,
+				DCB15946D3AE42E410440AF8 /* tokens.json in Resources */,
+				152E3CF82A290DAC466DE2A9 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		F729EADDFF8337B25EDA42EE /* Validate Release API address */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Tools/verify-release.sh",
+			);
+			name = "Validate Release API address";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$CONFIGURATION\" = \"Release\" ]; then\n    /bin/bash \"$SRCROOT/Tools/verify-release.sh\"\nfi";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6262431BEE542B06C4F27B45 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				491CDA167EC5C18CA9B4D640 /* AccountView.swift in Sources */,
+				E5965388EB8E3F679C3E26E4 /* ActivityView.swift in Sources */,
+				C4E8CE91C9D5B648A469E669 /* Design.swift in Sources */,
+				32BA50CE0E730A99E9C6E0D7 /* Editors.swift in Sources */,
+				4750B813A88F485FB2C09C8F /* JournalMedia.swift in Sources */,
+				E32DEB2583F14C03854E80F1 /* JournalPalette.swift in Sources */,
+				4A7E1FD529554716BAB0F5A2 /* JournalText.swift in Sources */,
+				B12AAA788ED04565951E739E /* JournalCanvas.swift in Sources */,
+				2C97E0CD451C46C79B445020 /* JournalWorkspace.swift in Sources */,
+				CC721F088F37406BA098BBA4 /* JournalBlocks.swift in Sources */,
+				9EFC973363234F4882A4976F /* JournalBook.swift in Sources */,
+				A4435FB2F937B493A52AF152 /* LoginView.swift in Sources */,
+				58721883833339A0BA7896D4 /* LuminaApp.swift in Sources */,
+				AE6C3269CF824ED4E78E799F /* PlannerView.swift in Sources */,
+				CA6C3269CF824ED4E78E7990 /* TaskWorkspace.swift in Sources */,
+				CA6C3269CF824ED4E78E7991 /* TaskModule.swift in Sources */,
+				CA6C3269CF824ED4E78E7992 /* TaskCalendar.swift in Sources */,
+				53BFFF5786D88872E6DB811C /* Store.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		3640ECC720C3FD551915F559 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		38022ABBB9B872814400E5AB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Lumina.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				LUMINA_API_URL = "http://localhost:5150/api/v1";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lumina.mac;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		3E62042FBDECAC150EE25DCB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Lumina.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				LUMINA_API_URL = "";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lumina.mac;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		6274727ED44177F28188AADD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		464DA62394B8CDF8B32C73CE /* Build configuration list for PBXProject "Lumina" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3640ECC720C3FD551915F559 /* Debug */,
+				6274727ED44177F28188AADD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		855479E1BD8EAFB0836A8656 /* Build configuration list for PBXNativeTarget "Lumina" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3E62042FBDECAC150EE25DCB /* Release */,
+				38022ABBB9B872814400E5AB /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		E4C2649A76374202AD7E826F /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		ABB6780E011E9054730F407B /* LuminaCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LuminaCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 0C11BD302280DF0F8AF69E93 /* Project object */;
+}

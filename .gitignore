@@ -1,3 +1,13 @@
 .vscode
 .venv
 .coverage
+/target/
+/.local/
+/.env
+/.env.*
+!/.env.example
+**/.DS_Store
+**/.build/
+**/xcuserdata/
+**/.swiftpm/
+/apps/web/dist/

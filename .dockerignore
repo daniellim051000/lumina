@@ -1,0 +1,15 @@
+**
+!Cargo.toml
+!Cargo.lock
+!apps/
+!apps/api/**
+!apps/web/
+!apps/web/Cargo.toml
+!apps/web/src/**
+!crates/
+!crates/**
+!migrations/
+!migrations/**
+**/.env*
+**/target
+**/.local

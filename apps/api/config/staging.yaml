@@ -1,0 +1,51 @@
+logger:
+  enable: true
+  pretty_backtrace: false
+  level: info
+  format: json
+server:
+  port: <%= get_env(name="PORT", default="5150") %>
+  binding: <%= get_env(name="BINDING", default="0.0.0.0") %>
+  host: <%= get_env(name="APP_ORIGIN") %>
+  middlewares:
+    logger:
+      enable: false
+    etag:
+      enable: false
+    limit_payload:
+      enable: true
+      body_limit: 2mb
+    catch_panic:
+      enable: true
+workers:
+  mode: BackgroundQueue
+queue:
+  kind: Postgres
+  uri: "<%= get_env(name="DATABASE_URL") %>"
+  max_connections: 4
+  min_connections: 1
+  num_workers: 2
+  dangerously_flush: false
+  reaper:
+    age_minutes: 10
+    interval_seconds: 60
+  retention:
+    completed_days: 2
+    failed_days: 7
+database:
+  uri: "<%= get_env(name="DATABASE_URL") %>"
+  enable_logging: false
+  connect_timeout: 5000
+  idle_timeout: 60000
+  min_connections: 1
+  max_connections: 12
+  auto_migrate: false
+  dangerously_truncate: false
+  dangerously_recreate: false
+storage:
+  kind: Aws
+  bucket: <%= get_env(name="S3_BUCKET") %>
+  region: <%= get_env(name="S3_REGION") %>
+  endpoint: "<%= get_env(name='S3_ENDPOINT', default='') %>"
+  access_key_id: "<%= get_env(name='S3_ACCESS_KEY') %>"
+  secret_access_key: "<%= get_env(name='S3_SECRET_KEY') %>"

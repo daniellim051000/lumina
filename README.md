@@ -1,4 +1,12 @@
-# Lumina Desktop Application
+# Lumina
+
+**[Lumina 2.0 development guide](docs/v2.md)** covers the Rust API, Leptos web client, native Mac app and isolated local services. The original prototype remains available below.
+
+**[Tasks guide](docs/tasks.md)** explains the list, board and calendar, how filters work across layouts, and how to manage shared projects.
+
+**[Journal guide](docs/journal.md)** covers writing with blocks, linking private pages, importing Markdown and restoring revisions on web and Mac.
+
+## Original desktop application
 
 A modern full-stack desktop task management and productivity application built with Electron, React, TypeScript, and Django REST Framework.
 

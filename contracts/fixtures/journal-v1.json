@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "title": "On the first ferry",
+  "icon": "🌊",
+  "cover_id": "01948000-0000-7100-8100-000000000001",
+  "cover_y": 65,
+  "font": "serif",
+  "text_size": "normal",
+  "wide": false,
+  "blocks": [
+    {
+      "id": "01948000-0000-7100-8100-000000000003",
+      "kind": "h2",
+      "content": [
+        {
+          "text": "Notes from the sound",
+          "marks": []
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "01948000-0000-7100-8100-000000000004",
+      "kind": "paragraph",
+      "content": [
+        {
+          "text": "海風 ",
+          "marks": [
+            "bold"
+          ]
+        },
+        {
+          "text": "and a long view ",
+          "marks": [
+            "italic"
+          ],
+          "highlight": "amber"
+        },
+        {
+          "text": "Return trip",
+          "marks": [],
+          "page_id": "01948000-0000-7100-8100-000000000002"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "01948000-0000-7100-8100-000000000006",
+      "kind": "toggle",
+      "content": [
+        {
+          "text": "What I heard",
+          "marks": []
+        }
+      ],
+      "children": [
+        {
+          "id": "01948000-0000-7100-8100-000000000005",
+          "kind": "todo",
+          "content": [
+            {
+              "text": "Capture the ferry horn",
+              "marks": []
+            }
+          ],
+          "children": [],
+          "checked": true
+        }
+      ],
+      "collapsed": false
+    },
+    {
+      "id": "01948000-0000-7100-8100-000000000007",
+      "kind": "image",
+      "content": [
+        {
+          "text": "Morning mist",
+          "marks": []
+        }
+      ],
+      "children": [],
+      "alt": "Mist across the water",
+      "asset_id": "01948000-0000-7100-8100-000000000001",
+      "align": "center",
+      "width": 70
+    },
+    {
+      "id": "01948000-0000-7100-8100-000000000014",
+      "kind": "table",
+      "content": [],
+      "children": [
+        {
+          "id": "01948000-0000-7100-8100-000000000010",
+          "kind": "row",
+          "content": [],
+          "children": [
+            {
+              "id": "01948000-0000-7100-8100-000000000008",
+              "kind": "cell",
+              "content": [
+                {
+                  "text": "Place",
+                  "marks": []
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "01948000-0000-7100-8100-000000000009",
+              "kind": "cell",
+              "content": [
+                {
+                  "text": "Time",
+                  "marks": []
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "01948000-0000-7100-8100-000000000013",
+          "kind": "row",
+          "content": [],
+          "children": [
+            {
+              "id": "01948000-0000-7100-8100-000000000011",
+              "kind": "cell",
+              "content": [
+                {
+                  "text": "Harbour",
+                  "marks": []
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "01948000-0000-7100-8100-000000000012",
+              "kind": "cell",
+              "content": [
+                {
+                  "text": "06:20",
+                  "marks": []
+                }
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "01948000-0000-7100-8100-000000000019",
+      "kind": "columns",
+      "content": [],
+      "children": [
+        {
+          "id": "01948000-0000-7100-8100-000000000016",
+          "kind": "column",
+          "content": [],
+          "children": [
+            {
+              "id": "01948000-0000-7100-8100-000000000015",
+              "kind": "h3",
+              "content": [
+                {
+                  "text": "Reading",
+                  "marks": []
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "01948000-0000-7100-8100-000000000018",
+          "kind": "column",
+          "content": [],
+          "children": [
+            {
+              "id": "01948000-0000-7100-8100-000000000017",
+              "kind": "h3",
+              "content": [
+                {
+                  "text": "Listening",
+                  "marks": []
+                }
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

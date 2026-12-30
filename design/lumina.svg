@@ -1,0 +1,8 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Lumina">
+<defs><linearGradient id="dawn" x1="8" y1="0" x2="58" y2="61" gradientUnits="userSpaceOnUse"><stop stop-color="#1B8C78"/><stop offset="1" stop-color="#00514D"/></linearGradient></defs>
+<rect width="64" height="64" rx="17" fill="url(#dawn)"/>
+<g stroke="#FFF8E8" stroke-width="3.15" stroke-linecap="round">
+<path d="M12 40H52M17 46H42M23.5 52H32"/>
+<path d="M32 11V18M19 14.5L22.5 20.5M45 14.5L41.5 20.5M10 24L16.5 27.5M54 24L47.5 27.5M10.5 33.5H14.5M49.5 33.5H53.5"/>
+</g><path d="M19 35A13 13 0 0 1 45 35Z" fill="#F8D596"/>
+</svg>

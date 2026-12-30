@@ -1,0 +1,189 @@
+{
+  "today": "2026-12-30",
+  "user": "me",
+  "tasks": [
+    {
+      "created_by": "me",
+      "created_at": "2026-12-20T12:00:00Z",
+      "completed": false,
+      "in_progress": false,
+      "labels": [
+        "Errands"
+      ],
+      "notes": "",
+      "priority": 3,
+      "recurrence": "none",
+      "version": 1,
+      "id": "a",
+      "title": "Bicycle",
+      "due_on": "2026-12-29"
+    },
+    {
+      "created_by": "me",
+      "created_at": "2026-12-21T12:00:00Z",
+      "completed": false,
+      "in_progress": true,
+      "labels": [
+        "Field"
+      ],
+      "notes": "",
+      "priority": 1,
+      "recurrence": "none",
+      "version": 1,
+      "id": "b",
+      "title": "Record interviews",
+      "scheduled_on": "2026-12-30",
+      "due_on": "2027-01-01",
+      "project_id": "studio",
+      "assignee_id": "me"
+    },
+    {
+      "created_by": "me",
+      "created_at": "2026-12-22T12:00:00Z",
+      "completed": false,
+      "in_progress": false,
+      "labels": [],
+      "notes": "Nursery order",
+      "priority": 2,
+      "recurrence": "none",
+      "version": 1,
+      "id": "c",
+      "title": "Basil",
+      "scheduled_on": "2026-12-31",
+      "project_id": "garden",
+      "assignee_id": "sam"
+    },
+    {
+      "created_by": "me",
+      "created_at": "2026-12-23T12:00:00Z",
+      "completed": false,
+      "in_progress": false,
+      "labels": [
+        "Field",
+        "Writing"
+      ],
+      "notes": "Check with Maya",
+      "priority": 0,
+      "recurrence": "none",
+      "version": 1,
+      "id": "d",
+      "title": "Draft article",
+      "project_id": "studio"
+    },
+    {
+      "created_by": "me",
+      "created_at": "2026-12-24T12:00:00Z",
+      "completed": true,
+      "in_progress": false,
+      "labels": [],
+      "notes": "",
+      "priority": 1,
+      "recurrence": "none",
+      "version": 1,
+      "id": "e",
+      "title": "Invitation",
+      "completed_at": "2026-12-29T18:40:00Z",
+      "scheduled_on": "2026-12-30"
+    },
+    {
+      "created_by": "me",
+      "created_at": "2026-12-25T12:00:00Z",
+      "completed": false,
+      "in_progress": false,
+      "labels": [],
+      "notes": "",
+      "priority": 4,
+      "recurrence": "none",
+      "version": 1,
+      "id": "f",
+      "title": "Edit audio",
+      "due_on": "2026-12-30",
+      "project_id": "studio"
+    },
+    {
+      "created_by": "me",
+      "created_at": "2026-12-26T12:00:00Z",
+      "completed": false,
+      "in_progress": false,
+      "labels": [],
+      "notes": "",
+      "priority": 0,
+      "recurrence": "none",
+      "version": 1,
+      "id": "g",
+      "title": "Afternoon tea",
+      "scheduled_on": "2027-01-02"
+    }
+  ],
+  "expected": {
+    "date": [
+      "a",
+      "f",
+      "b",
+      "c",
+      "g",
+      "d"
+    ],
+    "priority": [
+      "b",
+      "c",
+      "a",
+      "f",
+      "g",
+      "d"
+    ],
+    "deadline": [
+      "a",
+      "f",
+      "b",
+      "g",
+      "c",
+      "d"
+    ],
+    "title": [
+      "g",
+      "c",
+      "a",
+      "d",
+      "f",
+      "b"
+    ],
+    "newest": [
+      "g",
+      "f",
+      "d",
+      "c",
+      "b",
+      "a"
+    ],
+    "today": [
+      "f",
+      "b"
+    ],
+    "upcoming": [
+      "c",
+      "g"
+    ],
+    "overdue": [
+      "a"
+    ],
+    "no_date": [
+      "d"
+    ],
+    "in_progress": [
+      "b"
+    ],
+    "personal": [
+      "a",
+      "g"
+    ],
+    "studio_field": [
+      "b",
+      "d"
+    ],
+    "studio_nursery": [],
+    "done": [
+      "e"
+    ]
+  }
+}

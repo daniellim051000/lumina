@@ -1,0 +1,883 @@
+/* The journal owns its scrolling, so the page and archive can move independently. */
+.content:has(#journal) {
+  padding: 0;
+  max-width: none;
+}
+.workspace:has(#journal) :is(.top, .page-head) {
+  display: none;
+}
+#journal {
+  --list: clamp(248px, 21vw, 320px);
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+  position: relative;
+  background: var(--canvas);
+  container: journal / inline-size;
+}
+#journal button {
+  border-radius: 6px;
+}
+#journal button:not(.primary):hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent);
+}
+#journal button.active {
+  background: var(--selected);
+  color: var(--soft-ink);
+}
+#journal .icon {
+  width: 17px;
+  height: 17px;
+}
+#journal :is(.j-compact, .j-scrim),
+#journal.hide-list #j-list,
+#journal.zen #j-list {
+  display: none;
+}
+#journal:is(.hide-list, .zen) .j-compact {
+  display: grid;
+}
+#journal.zen {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+}
+#journal.zen [data-act="timeline"] {
+  visibility: hidden;
+}
+#journal.zen .j-toolbar:not(:hover, :focus-within) {
+  opacity: 0.55;
+}
+#j-list {
+  position: relative;
+  flex: 0 0 min(var(--list), 42%);
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--surface) 48%, var(--canvas));
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.j-heading,
+.j-search,
+.j-tabs,
+.j-templates,
+.j-toolbar,
+.j-name,
+.j-info,
+.j-byline,
+.j-tags,
+.j-private,
+.j-row,
+.j-template,
+.j-extras,
+.j-backlinks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.j-heading {
+  justify-content: space-between;
+  padding: 32px 20px 19px;
+}
+.j-heading strong {
+  font:
+    600 26px/1.25 Georgia,
+    serif;
+  letter-spacing: -1px;
+}
+.j-heading .primary {
+  padding: 7px 11px;
+  gap: 4px;
+  font-size: 12px;
+}
+.j-search {
+  margin: 0 18px;
+  padding: 0 10px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--muted);
+}
+.j-search input {
+  font-size: 13px;
+  border: 0;
+  background: none;
+  padding: 9px 0;
+  outline: none;
+  color: var(--ink);
+}
+.j-search:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.j-tabs {
+  margin: 14px 12px 0;
+  padding: 0 3px 14px;
+  border-bottom: 1px solid var(--line);
+  gap: 3px;
+}
+.j-tabs button,
+.j-templates {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+  padding: 6px 8px;
+}
+.j-templates {
+  margin: 12px 16px;
+  font-size: 13px;
+  padding: 10px;
+}
+#j-grip {
+  position: absolute;
+  right: -4px;
+  top: 0;
+  width: 8px;
+  bottom: 0;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+  padding: 0;
+}
+#journal #j-grip:hover {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+#j-items {
+  overflow: auto;
+  flex: 1;
+  padding: 0 10px;
+  scrollbar-width: thin;
+}
+.j-day,
+.j-caption {
+  font: 600 10.5px/1.5 var(--ui);
+  text-transform: uppercase;
+  color: var(--muted);
+  letter-spacing: 1.1px;
+  margin: 22px 11px 8px;
+}
+.j-item {
+  text-align: left;
+  display: block;
+  padding: 12px;
+  width: 100%;
+  margin: 2px 0;
+  overflow: hidden;
+}
+.j-name strong,
+.j-excerpt,
+.j-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.j-name strong {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.2px;
+}
+.j-star {
+  margin-left: auto;
+  color: var(--amber);
+}
+.j-excerpt,
+.j-info,
+.j-empty {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.j-info {
+  margin-top: 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.j-tag {
+  font: 500 11px/1.5 var(--ui);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--soft-ink);
+}
+.j-tag:nth-of-type(even) {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+.j-empty {
+  padding: 22px 12px;
+}
+#j-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container: page / inline-size;
+}
+.j-toolbar {
+  padding: 0 20px;
+  min-height: 59px;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.j-toolbar button {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+.j-toolbar button[hidden] {
+  display: none;
+}
+.j-private {
+  margin-left: 8px;
+  gap: 6px;
+}
+#journal .j-private .icon {
+  width: 13px;
+  height: 13px;
+}
+#j-state {
+  margin-left: auto;
+  margin-right: 10px;
+  font-size: 11.5px;
+}
+[data-act="favorite"][aria-pressed="true"] svg {
+  color: var(--amber);
+  fill: var(--glow);
+}
+#j-warning:not(:empty) {
+  padding: 9px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--selected);
+  font-size: 13px;
+}
+#j-warning button {
+  color: var(--accent);
+  font-weight: 600;
+}
+#j-scroll {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-padding-block: 50px;
+}
+#j-cover {
+  position: relative;
+}
+#j-cover img {
+  display: block;
+  width: 100%;
+  height: clamp(136px, 22vh, 258px);
+  object-fit: cover;
+  background: var(--sidebar);
+}
+.j-cover-tools {
+  position: absolute;
+  /* The page icon overlaps the cover. Keep the controls above its header. */
+  z-index: 2;
+  right: 16px;
+  bottom: 12px;
+  background: var(--raised);
+  border-radius: 7px;
+  font-size: 12px;
+  padding: 4px;
+  opacity: 0;
+}
+#j-cover:is(:hover, :focus-within) .j-cover-tools {
+  opacity: 1;
+}
+#j-paper {
+  --gutter: clamp(60px, 10cqw, 105px);
+  --face: Georgia, "Times New Roman", serif;
+  --size: 18px;
+  margin: auto;
+  padding: 0 var(--gutter) 25vh;
+  max-width: calc(720px + 2 * var(--gutter));
+  overflow-wrap: anywhere;
+}
+#j-paper.wide {
+  max-width: none;
+  --gutter: 64px;
+}
+#j-paper[data-font="sans"] {
+  --face: var(--ui);
+}
+#j-paper[data-font="mono"] {
+  --face: ui-monospace, monospace;
+}
+#j-paper[data-size="small"] {
+  --size: 16px;
+}
+#j-paper[data-size="large"] {
+  --size: 21px;
+}
+#j-meta {
+  position: relative;
+  margin: 58px 0 26px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 21px;
+}
+#j-cover:not(:empty) + #j-paper #j-meta {
+  margin-top: 36px;
+}
+#j-cover:not(:empty) + #j-paper #j-meta:has(.j-emoji) {
+  margin-top: -35px;
+}
+.j-extras {
+  position: absolute;
+  top: -30px;
+  opacity: 0;
+  left: -6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#j-meta:has(.j-emoji) .j-extras {
+  top: 39px;
+  left: 78px;
+}
+#j-meta:is(:hover, :focus-within) .j-extras {
+  opacity: 1;
+}
+.j-emoji {
+  display: block;
+  font-size: 52px;
+  line-height: 1.35;
+  padding: 0;
+  margin: 0 0 10px -2px;
+}
+.j-title {
+  font: 600 clamp(34px, 6cqw, 50px)/1.14 var(--face);
+  letter-spacing: -0.045em;
+  outline: none;
+}
+.j-byline {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-top: 16px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.j-tags {
+  padding: 0;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.j-tags .j-tag {
+  font-size: 12px;
+  padding: 3px 9px;
+}
+#j-blocks {
+  font: var(--size)/1.72 var(--face);
+}
+.j-block {
+  position: relative;
+  margin: 5px 0;
+  min-width: 0;
+}
+.j-block.picked {
+  background: var(--selected);
+  border-radius: 5px;
+}
+.j-block.before {
+  box-shadow: 0 -2px var(--accent);
+}
+.j-block.after {
+  box-shadow: 0 2px var(--accent);
+}
+.j-rail {
+  display: flex;
+  position: absolute;
+  right: 100%;
+  top: 0;
+  opacity: 0;
+  align-items: center;
+  padding-right: 4px;
+  font: 20px/1.5 var(--ui);
+  color: var(--muted);
+  z-index: 1;
+}
+.j-rail button {
+  padding: 0;
+  width: 22px;
+}
+.j-rail [draggable] {
+  cursor: grab;
+}
+.j-block:has(
+    > .j-line:hover,
+    > .j-image:hover,
+    > .j-rail:hover,
+    > .j-rail:focus-within,
+    > .j-line:focus-within,
+    > .j-kids:hover:not(:has(.j-block:hover))
+  )
+  > .j-rail,
+.j-block.picked > .j-rail {
+  opacity: 1;
+}
+.j-line {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+}
+.j-text {
+  outline: none;
+  min-height: 1.7em;
+  flex: 1;
+  min-width: 0;
+  white-space: break-spaces;
+  caret-color: var(--accent);
+}
+.j-text:empty::before,
+.j-title:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  opacity: 0.65;
+  pointer-events: none;
+}
+.j-text:not(:focus):empty::before {
+  opacity: 0.4;
+}
+.j-text::selection,
+.j-text *::selection {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.j-kids {
+  padding-left: 30px;
+}
+.j-block[data-kind="paragraph"] {
+  margin: 10px 0;
+}
+.j-block:is([data-kind="h1"], [data-kind="h2"], [data-kind="h3"]) {
+  margin-top: 1.35em;
+}
+#j-blocks > .j-block:first-child {
+  margin-top: 0;
+}
+[data-kind="h1"] > .j-line,
+[data-kind="h2"] > .j-line,
+[data-kind="h3"] > .j-line {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+}
+[data-kind="h1"] > .j-line {
+  font-size: 1.85em;
+}
+[data-kind="h2"] > .j-line {
+  font-size: 1.42em;
+}
+[data-kind="h3"] > .j-line {
+  font-size: 1.18em;
+}
+[data-kind^="h"] > .j-line .j-text {
+  min-height: 1.35em;
+}
+.j-marker,
+[data-act="toggle"] {
+  color: var(--accent);
+  text-align: center;
+  min-width: 1.2em;
+  padding: 0;
+}
+.j-check {
+  flex: none;
+  align-self: flex-start;
+  width: 17px;
+  height: 17px;
+  margin: 7px 3px 0 1px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.checked > .j-line .j-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+[data-kind="quote"] {
+  border-left: 3px solid var(--accent);
+  padding-left: 20px;
+  font-style: italic;
+  color: var(--soft-ink);
+  margin: 22px 0;
+}
+[data-kind="callout"] {
+  background: color-mix(in srgb, var(--tint) 9%, transparent);
+  border-radius: 9px;
+  padding: 14px 17px;
+  margin: 22px 0;
+}
+[data-kind="code"] {
+  background: var(--sidebar);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 30px 18px 16px;
+  font:
+    14px/1.6 ui-monospace,
+    monospace;
+  margin: 18px 0;
+}
+.j-language {
+  position: absolute;
+  right: 8px;
+  top: 5px;
+  font: 12px var(--ui);
+  color: var(--muted);
+}
+.j-line hr {
+  width: 100%;
+  margin: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+[data-kind="toc"] > .j-line {
+  display: grid;
+  gap: 4px;
+  color: var(--accent);
+  font: 14px var(--ui);
+}
+[data-kind="toc"] button {
+  text-align: left;
+  padding: 4px;
+}
+[data-level="h2"] {
+  margin-left: 14px;
+}
+[data-level="h3"] {
+  margin-left: 28px;
+}
+[data-kind="image"] {
+  margin: 20px 0;
+}
+.j-image {
+  display: block;
+  border-radius: 6px;
+  margin: auto;
+}
+.j-image[data-align="left"] {
+  margin-left: 0;
+}
+.j-image[data-align="right"] {
+  margin-right: 0;
+}
+[data-kind="image"] > .j-line {
+  margin-top: 6px;
+  font: 13px/1.6 var(--ui);
+  color: var(--muted);
+  text-align: center;
+}
+:is(
+    [data-kind="table"],
+    [data-kind="columns"],
+    [data-kind="column"],
+    [data-kind="row"]
+  )
+  > .j-kids {
+  padding: 0;
+}
+[data-kind="table"] > .j-kids {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+[data-kind="row"] {
+  margin: 0;
+  width: 100%;
+  min-width: var(--table-min);
+}
+[data-kind="row"] > .j-kids {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(112px, 1fr);
+}
+[data-kind="row"]:first-child {
+  background: var(--sidebar);
+  font-weight: 600;
+}
+[data-kind="row"] + [data-kind="row"] {
+  border-top: 1px solid var(--line);
+}
+[data-kind="cell"] {
+  margin: 0;
+  font-size: 0.9em;
+  padding: 6px 10px;
+  width: 100%;
+}
+[data-kind="cell"] + [data-kind="cell"] {
+  border-left: 1px solid var(--line);
+}
+.j-table-tools,
+.j-kids > [data-act="child"] {
+  font: 12px var(--ui);
+  color: var(--muted);
+}
+.j-table-tools {
+  margin-top: 7px;
+  opacity: 0;
+}
+[data-kind="table"]:is(:hover, :focus-within) > .j-table-tools {
+  opacity: 1;
+}
+[data-kind="columns"] > .j-kids {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 44px;
+}
+.j-text .bold,
+[data-act="bold"] {
+  font-weight: bold;
+}
+.j-text .italic,
+[data-act="italic"] {
+  font-style: italic;
+}
+.j-text .strike,
+[data-act="strike"] {
+  text-decoration: line-through;
+}
+.j-text .underline,
+[data-act="underline"] {
+  text-decoration: underline;
+}
+.j-text .code {
+  font:
+    0.85em ui-monospace,
+    monospace;
+  background: var(--sidebar);
+  color: var(--coral);
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+#journal .highlight {
+  background: color-mix(in srgb, var(--highlight) 22%, transparent);
+}
+.j-text :is([data-ref], [data-url]) {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent);
+}
+.j-text .missing {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: line-through;
+}
+#j-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#j-foot small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.j-backlinks {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.j-backlinks button {
+  color: var(--accent);
+}
+#j-pop {
+  position: fixed;
+  z-index: 10;
+  width: min(268px, 92vw);
+  max-height: min(420px, 70dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow:
+    0 8px 32px #08191422,
+    0 2px 5px #08191410;
+  font: 13px/1.4 var(--ui);
+}
+#j-pop .j-caption {
+  margin: 9px 9px 6px;
+}
+#j-pop button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 10px;
+  text-align: left;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+#j-pop button small {
+  margin-left: auto;
+  color: var(--muted);
+}
+#j-pop input {
+  margin: 5px 0;
+  padding: 8px;
+}
+#j-pop input:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+#j-pop .j-row,
+.j-template {
+  gap: 2px;
+}
+#j-pop .j-template button:not(:first-child) {
+  width: auto;
+}
+#j-pop .j-row button {
+  justify-content: center;
+  padding: 5px;
+  text-transform: capitalize;
+}
+#j-pop [data-act="font"][data-id="mono"] {
+  font-family: monospace;
+}
+#j-pop [data-act="font"][data-id="serif"] {
+  font-family: Georgia, serif;
+}
+#j-pop [data-act="apply"] {
+  color: var(--accent);
+  font-weight: 600;
+  justify-content: center;
+}
+#j-pop :is([data-act="remove"], [data-act="delete"]) {
+  color: var(--coral);
+}
+#j-pop[data-mode="format"]:not([hidden]) {
+  display: flex;
+  width: auto;
+  padding: 4px;
+}
+#j-pop[data-mode="format"] button {
+  justify-content: center;
+  min-width: 32px;
+  padding: 6px;
+}
+.j-glyph {
+  flex: none;
+  width: 26px;
+  text-align: center;
+  font-weight: 550;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px;
+}
+@container journal (max-width:760px) {
+  #journal #j-list {
+    display: none;
+  }
+  #journal.show-list #j-list {
+    display: flex;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(300px, 89%);
+    z-index: 4;
+  }
+  #journal.show-list .j-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: #03131155;
+    z-index: 3;
+  }
+  #journal .j-compact {
+    display: grid;
+  }
+  #j-grip {
+    display: none;
+  }
+}
+@container page (max-width:640px) {
+  #j-paper,
+  #j-paper.wide {
+    --gutter: 46px;
+    padding-right: 22px;
+  }
+  [data-kind="columns"] > .j-kids {
+    display: block;
+  }
+  .j-rail {
+    padding-right: 0;
+  }
+  .j-heading {
+    padding-top: 18px;
+  }
+  .j-toolbar {
+    padding: 0 10px;
+    gap: 0;
+    min-height: 48px;
+  }
+  .j-private {
+    margin-left: 0;
+  }
+  .j-byline {
+    gap: 10px;
+  }
+  #j-cover img {
+    height: 142px;
+  }
+}
+@media (max-width: 830px) {
+  .workspace:has(#journal) .top {
+    display: flex;
+    height: 47px;
+    padding: 0 14px;
+  }
+  #journal:not(.zen) {
+    height: calc(100dvh - 47px);
+  }
+}
+@media (max-width: 430px) {
+  .j-cover-tools {
+    top: 10px;
+    bottom: auto;
+    right: 10px;
+  }
+  .j-private {
+    font-size: 0;
+  }
+  #j-state {
+    margin-right: 4px;
+  }
+  #j-meta:has(.j-emoji) .j-extras {
+    left: 54px;
+  }
+  .j-extras {
+    gap: 0;
+    font-size: 11px;
+  }
+}
+
+#journal button:disabled {
+  cursor: default;
+}
+#journal.readonly .j-text:empty::before {
+  content: none;
+}
+#journal.readonly .j-emoji,
+#journal.readonly [data-act="callout-icon"],
+#journal.readonly .j-language {
+  opacity: 1;
+}
+#journal [data-kind="cell"]:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.j-text .strike.underline {
+  text-decoration-line: underline line-through;
+}
