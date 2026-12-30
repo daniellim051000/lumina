@@ -8,11 +8,16 @@ let blockType = NSPasteboard.PasteboardType("app.lumina.private-blocks")
 
 func journalURL(_ value: String) -> URL? {
     guard value.utf8.count <= 2048, value.rangeOfCharacter(from: .controlCharacters) == nil,
-        let url = URL(string: value), let scheme = url.scheme?.lowercased(), url.user == nil,
-        url.password == nil
+        let parts = URLComponents(string: value), let scheme = parts.scheme?.lowercased(),
+        parts.user == nil, parts.password == nil
     else { return nil }
-    if scheme == "mailto" && !url.path.isEmpty { return url }
-    return ["http", "https"].contains(scheme) && url.host?.isEmpty == false ? url : nil
+    // URL.path can be empty for non-hierarchical URLs on older macOS versions.
+    if scheme == "mailto" {
+        guard parts.host == nil, !parts.path.isEmpty else { return nil }
+    } else {
+        guard ["http", "https"].contains(scheme), parts.host?.isEmpty == false else { return nil }
+    }
+    return parts.url
 }
 
 extension NSAttributedString {

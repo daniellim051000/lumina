@@ -266,9 +266,19 @@ private final class JournalTransport: URLProtocol {
         sheet.data.locked = true
         sheet.delete(a.id)
         XCTAssertEqual(sheet.doc.blocks.count, 3)
+    }
+
+    func testJournalLinks() {
         XCTAssertNil(journalURL("javascript:alert(1)"))
         XCTAssertNil(journalURL("https://user:secret@example.org"))
+        XCTAssertNotNil(journalURL("https://example.org/journal"))
         XCTAssertNotNil(journalURL("mailto:test@example.org"))
+        XCTAssertEqual(
+            journalURL("mailto:test@example.org?subject=Meeting")?.absoluteString,
+            "mailto:test@example.org?subject=Meeting")
+        XCTAssertNil(journalURL("mailto:"))
+        XCTAssertNil(journalURL("mailto:?subject=Meeting"))
+        XCTAssertNil(journalURL("mailto://example.org/test"))
     }
     func testNativeTypingKeyboardPointerAndPaste() async throws {
         _ = NSApplication.shared
