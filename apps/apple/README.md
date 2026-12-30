@@ -16,11 +16,13 @@ Open `Lumina.xcodeproj` for a native application bundle with the app icon, sandb
 
 ## Using the app
 
-Use ⌘N for capture, ⌘1 through ⌘6 for navigation, ⌘F for task search, ⌘Return to save a task and ⌘, for preferences. Select a task title to edit its details or use the context menu to link it to focus. Today includes overdue work. Inbox shows personal tasks. Upcoming groups future tasks by their next date. An inline capture in Upcoming schedules the task for tomorrow.
+Use ⌘1 for Tasks, ⌘2 for Focus, ⌘3 for Journal and ⌘4 for Insights. ⌘, opens preferences. In Tasks, ⌘F focuses search and ⌥⌘N creates a task in the selected project. Global quick capture (⌘N) always starts personal and unscheduled. Use ⌘Return to save.
 
-Paste invitation, verification and reset links or codes into the corresponding form. The bundled app also accepts `lumina://auth#invite=…`, `#verify=…` and `#reset=…`. After registration and verification, sign in and use Preferences → Membership to accept a project invitation explicitly.
+Tasks opens in List with all open work. Switch to Board or Calendar without losing your filters. Reset restores the opening view. Select a task to edit it, or use its actions menu to change its status or link it to focus. Open Daily tools for the timer, progress and mood check-in. The calendar uses your profile time zone and week start. Click a day to schedule a new task, or drag an existing task to change its scheduled date. A move past the deadline opens the editor for review.
 
-The app listens for authenticated refresh events on `/events` and reloads open comment threads with the workspace. It coalesces bursts, refreshes after successful writes, and falls back to six-second polling while reconnecting. The server sends an initial refresh and a heartbeat every 30 seconds. The countdown uses server time and the end timestamp. In-app notices and system alerts use generic text. Task and inline capture drafts use per-user preferences. Journal drafts use private, per-user files in Application Support. Reopen the same editor to resume. On a version conflict, copy any edits you want to keep before choosing Reload latest. Sign-out and revocation clear the local drafts. Starting offline requires a connection to restore the authenticated workspace.
+Use the project selector to create a project, open Invitations, or choose a project and then Manage project. Paste invitation, verification and reset links or codes into the corresponding form. The bundled app also accepts `lumina://auth#invite=…`, `#verify=…` and `#reset=…`. After registration and verification, sign in and open Invitations to accept a project invitation explicitly.
+
+The app listens for authenticated refresh events on `/events` and reloads open comment threads with the workspace. It coalesces bursts, refreshes after successful writes, and falls back to six-second polling while reconnecting. The server sends an initial refresh and a heartbeat every 30 seconds. The countdown uses server time and the end timestamp. In-app notices and system alerts use generic text. Task drafts use per-user preferences. Open Drafts in Tasks to recover unfinished captures, including drafts from older versions. Journal drafts use private, per-user files in Application Support. Reopen the same editor to resume. On a version conflict, copy any edits you want to keep before choosing Reload latest. Sign-out and revocation clear the local drafts. Starting offline requires a connection to restore the authenticated workspace.
 
 ## Contract and checks
 
@@ -36,7 +38,12 @@ LUMINA_REVIEW="$PWD/.build/Review" swift test
 unset LUMINA_DEMO_PASSWORD
 ```
 
-The [light Today](Review/Today-light.png) and [dark Today](Review/Today-dark.png) images show the seeded API in a 1280 × 840 SwiftUI hosting window. The [light login](Review/Login-light.png) and [dark login](Review/Login-dark.png) images use the signed-out view. The render tests also exercise narrow windows, long task names, the offline state, empty lists, the three activity screens and five editors.
+The native render tests capture [List in light mode](Review/List-light.png), [Board in dark mode](Review/Board-dark.png) and [Calendar in light mode](Review/Calendar-light.png) using isolated sample data. To regenerate all sizes, themes and layouts without a running server, run the following from `apps/apple`.
+
+```sh
+mkdir -p .build/Review
+env -u LUMINA_DEMO_PASSWORD LUMINA_REVIEW="$PWD/.build/Review" swift test
+```
 
 ## Signed release
 

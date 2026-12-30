@@ -14,5 +14,10 @@
         <key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
         <key>CFBundleURLSchemes</key><array><string>lumina</string></array>
     </dict></array>
+    <key>UTExportedTypeDeclarations</key><array><dict>
+        <key>UTTypeIdentifier</key><string>app.lumina.task-reference</string>
+        <key>UTTypeDescription</key><string>Lumina task reference</string>
+        <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict></array>
     <key>LuminaAPI</key><string>$(LUMINA_API_URL)</string>
 </dict></plist>

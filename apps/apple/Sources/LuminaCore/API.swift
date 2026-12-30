@@ -109,7 +109,8 @@ public func instant(_ s: String?) -> Date? {
 extension PlannerTask {
     public var input: TaskInput {
         TaskInput(
-            assignee_id: assignee_id, completed: completed, due_on: due_on, labels: labels, notes: notes,
+            assignee_id: assignee_id, completed: completed, due_on: due_on,
+            in_progress: !completed && in_progress == true, labels: labels, notes: notes,
             parent_id: parent_id, priority: priority, project_id: project_id, recurrence: recurrence,
             reminder_at: reminder_at, scheduled_on: scheduled_on, title: title, version: version)
     }

@@ -62,7 +62,6 @@ struct AccountView: View {
                     Button(s.user?.onboarded == false ? "Start planning" : "Save preferences") { save() }.disabled(
                         s.busy || TimeZone(identifier: zone) == nil || name.isEmpty)
                 }
-                Section("Membership") { Button("Invitation codes and pending invites…") { s.panel = .invites } }
                 Button("Sign out") {
                     s.perform {
                         _ = try await s.api.logout()
@@ -124,7 +123,7 @@ struct AccountView: View {
             } else {
                 Section("Help & feedback") {
                     Text(
-                        "Use ⌘N to capture a task and ⌘1–6 to switch views. Task details include dates, labels and project assignments."
+                        "Use ⌘N for personal capture, ⌥⌘N for a new task in the selected project and ⌘1–4 to switch views."
                     )
                     Picker("Category", selection: $category) {
                         ForEach(["feedback", "bug", "idea"], id: \.self) { Text($0.capitalized).tag($0) }
@@ -229,9 +228,11 @@ struct InvitesView: View {
                 TextField("Invitation link or code", text: $s.code)
                 Button("Accept invitation") {
                     s.perform {
+                        let epoch = s.epoch
                         let p = try await s.api.acceptInvite(.init(token: extractedCode(s.code)))
+                        guard epoch == s.epoch else { return }
                         s.code = ""
-                        s.navigate(p.id)
+                        s.showProject(p)
                         s.panel = nil
                     }
                 }.disabled(s.code.isEmpty)
@@ -267,20 +268,24 @@ struct ProjectEditor: View {
     @State var version: Int?
     @State var changeOwner: Person?
     @State var member: Person?
-    var owner: Bool { project == nil || project?.owner_id == s.user?.id }
+    var current: Project? { s.projects.first { $0.id == project?.id } ?? project }
+    var owner: Bool { current == nil || current?.owner_id == s.user?.id }
     var body: some View {
         EditorFrame(title: project == nil ? "New project" : "Project settings") {
             TextField("Name", text: $name).disabled(!owner)
             Picker("Color", selection: $color) {
                 ForEach(
                     Array(
-                        Set(["#006D63", "#32658B", "#6654A2", "#B64535", "#925416", project?.color ?? "#006D63"])
+                        Set([
+                            "#006D63", "#32658B", "#6654A2", "#B64535", "#925416", project?.color ?? "#006D63",
+                        ])
                     ).sorted(), id: \.self
                 ) { c in Label(c, systemImage: "circle.fill").foregroundStyle(Color(hex: c)).tag(c) }
             }.disabled(!owner)
             if owner {
                 Button("Save project") {
                     s.perform {
+                        let epoch = s.epoch
                         let input = ProjectInput(color: color, name: name, version: version)
                         let result: Project
                         if let p = project {
@@ -288,12 +293,13 @@ struct ProjectEditor: View {
                         } else {
                             result = try await s.api.addProject(input)
                         }
-                        s.navigate(result.id)
+                        guard s.epoch == epoch else { return }
+                        s.showProject(result)
                         s.panel = nil
                     }
                 }.disabled(name.isEmpty || s.busy)
             }
-            if let p = project {
+            if let p = current {
                 Button("Reload latest") {
                     Task {
                         await s.refresh()
@@ -344,8 +350,13 @@ struct ProjectEditor: View {
             Button("Delete project", role: .destructive) {
                 s.perform {
                     if let p = project {
+                        let epoch = s.epoch
                         _ = try await s.api.deleteProject(id: p.id, version: version ?? p.version)
-                        s.navigate("Today")
+                        guard s.epoch == epoch else { return }
+                        s.projects.removeAll { $0.id == p.id }
+                        s.tasks.removeAll { $0.project_id == p.id }
+                        s.reconcileScope()
+                        s.navigate("Tasks")
                         s.panel = nil
                     }
                 }
@@ -367,7 +378,8 @@ struct ProjectEditor: View {
             Button("Cancel", role: .cancel) {}
         }
         .alert(
-            "Remove project member?", isPresented: .init(get: { member != nil }, set: { if !$0 { member = nil } }),
+            "Remove project member?",
+            isPresented: .init(get: { member != nil }, set: { if !$0 { member = nil } }),
             presenting: member
         ) { person in
             Button("Remove", role: .destructive) {

@@ -23,216 +23,6 @@ enum TaskPriority: Int, CaseIterable {
     }
 }
 
-struct TaskList: View {
-    @Environment(Store.self) var s
-    @Environment(\.accessibilityReduceMotion) var reduce
-    @State var title = ""
-    @FocusState var captureFocused: Bool
-    @State var selecting = false
-    @State var selected: Set<String> = []
-    @State var showDone = false
-    @State var searching = false
-    @State var hovered: String?
-    @FocusState var searchFocused: Bool
-    var body: some View {
-        @Bindable var s = s
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(s.page == "Upcoming" ? "Coming up" : "Your tasks").font(.title2.weight(.semibold))
-                Spacer()
-                Button {
-                    searching.toggle()
-                    if !searching { s.search = "" }
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                }.help("Search tasks").accessibilityLabel("Search tasks").keyboardShortcut("f")
-                Button(selecting ? "Done" : "Select") {
-                    selecting.toggle()
-                    selected = []
-                }
-            }.buttonStyle(.borderless)
-            if searching {
-                TextField("Search titles, notes, labels", text: $s.search).focused($searchFocused).onAppear {
-                    searchFocused = true
-                }.onExitCommand {
-                    searching = false
-                    s.search = ""
-                }
-            }
-            if selecting {
-                Button("Complete selected (\(selected.count))") {
-                    s.perform {
-                        _ = try await s.api.bulkTasks(
-                            .init(
-                                completed: true,
-                                tasks: s.tasks.filter { selected.contains($0.id) && !$0.completed }.map {
-                                    .init(id: $0.id, version: $0.version)
-                                }))
-                        selecting = false
-                        selected = []
-                    }
-                }.disabled(selected.isEmpty || s.busy)
-            }
-            let all = s.visible
-            let open = all.filter { !$0.completed }
-            let done = all.filter(\.completed)
-            if open.isEmpty {
-                Text(all.isEmpty && !s.search.isEmpty ? "No matching tasks." : "Nothing on your list.").font(
-                    .system(size: 20, design: .serif)
-                ).foregroundStyle(Color.tone("muted")).padding(.vertical, 20)
-            }
-            let priorities = open.filter { (1...2).contains($0.priority) }
-            if s.page == "Upcoming" && s.search.isEmpty {
-                let dates = Dictionary(grouping: open) { task in
-                    [task.scheduled_on, task.due_on].compactMap { $0 }.filter { $0 > s.today }.min() ?? ""
-                }
-                ForEach(dates.keys.sorted(), id: \.self) { date in group(date, dates[date] ?? []) }
-            } else {
-                group("Priority", priorities)
-                group("To do", open.filter { !(1...2).contains($0.priority) })
-            }
-            HStack {
-                Image(systemName: "plus").foregroundStyle(Color.tone("accent"))
-                TextField(s.page == "Upcoming" ? "Add a task for tomorrow…" : "Add a task…", text: $title)
-                    .textFieldStyle(.plain).focused($captureFocused).onSubmit(add)
-                Button {
-                    add()
-                } label: {
-                    Image(systemName: "return")
-                }.buttonStyle(.plain).accessibilityLabel("Add task").disabled(title.isEmpty || s.busy)
-            }.padding(12).background(Color.tone("surface"), in: RoundedRectangle(cornerRadius: 8)).overlay(
-                RoundedRectangle(cornerRadius: 8).stroke(
-                    Color.tone(captureFocused ? "accent" : "line"), lineWidth: captureFocused ? 1.5 : 1
-                ).allowsHitTesting(false))
-            if !done.isEmpty {
-                DisclosureGroup(isExpanded: $showDone) {
-                    VStack(spacing: 0) {
-                        ForEach(done) { task in
-                            row(task)
-                            Divider()
-                        }
-                    }.padding(.top, 6)
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("Completed")
-                        Text("\(done.count)").monospacedDigit().font(.caption)
-                    }.padding(.leading, 4).padding(.vertical, 4)
-                }.foregroundStyle(Color.tone("muted"))
-            }
-        }.animation(reduce ? nil : .easeInOut(duration: 0.18), value: s.visible.map(\.completed))
-            .onChange(of: title) { s.saveDraft("quick." + s.page, title) }
-            .task(id: s.page) {
-                title = s.draft("quick." + s.page, as: String.self) ?? ""
-                selected = []
-                selecting = false
-            }
-    }
-    @ViewBuilder func group(_ name: String, _ items: [PlannerTask]) -> some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Kicker(name)
-                    Text("\(items.count)").font(.caption2.monospacedDigit()).foregroundStyle(Color.tone("muted"))
-                }.padding(.bottom, 5)
-                ForEach(items) {
-                    row($0)
-                    Divider()
-                }
-            }
-        }
-    }
-    func row(_ task: PlannerTask) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button {
-                if selecting {
-                    if selected.contains(task.id) { selected.remove(task.id) } else { selected.insert(task.id) }
-                } else {
-                    s.perform {
-                        var input = task.input
-                        input.completed.toggle()
-                        _ = try await s.api.editTask(id: task.id, input)
-                    }
-                }
-            } label: {
-                Image(
-                    systemName: selecting
-                        ? (selected.contains(task.id) ? "checkmark.square.fill" : "square")
-                        : task.completed ? "checkmark.circle.fill" : "circle"
-                ).font(.system(size: 21, weight: .light)).foregroundStyle(
-                    Color.tone(task.completed ? "accent" : "muted"))
-            }.buttonStyle(.plain).accessibilityLabel("Toggle \(task.title)").disabled(
-                s.busy || (selecting && task.completed))
-            Button {
-                s.panel = .task(task)
-            } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(task.title).font(.system(size: 15, weight: .medium)).strikethrough(task.completed)
-                        .lineLimit(2)
-                    HStack(spacing: 7) {
-                        if let project = s.projects.first(where: { $0.id == task.project_id }) {
-                            Circle().fill(Color(hex: project.color)).frame(width: 6, height: 6)
-                            Text(project.name)
-                        }
-                        if task.project_id == nil {
-                            Image(systemName: "person")
-                            Text("Personal")
-                        }
-                        if let label = task.labels.first {
-                            Text("·")
-                            Text(label)
-                        }
-                        if let date = task.due_on ?? task.scheduled_on, date != s.today || s.page != "Today" {
-                            Text(date).foregroundStyle(
-                                Color.tone(date < s.today && !task.completed ? "coral" : "muted"))
-                        }
-                        if task.recurrence != "none" {
-                            Image(systemName: "repeat").accessibilityLabel(task.recurrence)
-                        }
-                        if task.parent_id != nil {
-                            Image(systemName: "arrow.turn.down.right").accessibilityLabel("Subtask")
-                        }
-                    }.font(.caption).foregroundStyle(Color.tone("muted"))
-                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-            if !task.completed, let priority = TaskPriority(rawValue: task.priority) {
-                ViewThatFits(in: .horizontal) {
-                    Label(priority.label, systemImage: "flag").fixedSize()
-                    Image(systemName: "flag")
-                }
-                .foregroundStyle(Color.tone(priority.tone)).font(.caption.weight(.medium))
-                .accessibilityElement(children: .ignore).accessibilityLabel(priority.label + " priority")
-                .help(priority.label + " priority")
-            }
-        }.padding(.vertical, 11)
-            .background(hovered == task.id ? Color.tone("sidebar") : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .onHover { hovered = $0 ? task.id : nil }
-            .contextMenu {
-                Button("Edit task…") { s.panel = .task(task) }
-                if !task.completed {
-                    Button("Link to focus") {
-                        s.focusTask = task.id
-                        s.focusKind = "work"
-                        s.navigate("Focus")
-                    }.disabled(s.live != nil)
-                }
-            }
-    }
-    func add() {
-        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        let page = s.page
-        let input = TaskInput(
-            completed: false, labels: [], notes: "", priority: 0, project_id: s.project?.id, recurrence: "none",
-            scheduled_on: s.captureDay, title: text)
-        s.perform {
-            _ = try await s.api.addTask(input)
-            if page == s.page && title.trimmingCharacters(in: .whitespacesAndNewlines) == text { title = "" }
-            if s.draft("quick." + page, as: String.self)?.trimmingCharacters(in: .whitespacesAndNewlines) == text {
-                s.saveDraft("quick." + page, Optional<String>.none)
-            }
-        }
-    }
-}
 struct Rail: View {
     @Environment(Store.self) var s
     var body: some View {
@@ -274,11 +64,13 @@ struct FocusCard: View {
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { t in
                     Text(clock(s.remaining(t.date))).font(.system(size: 49, weight: .light)).tracking(-2)
-                        .monospacedDigit().contentTransition(reduce ? .identity : .numericText(countsDown: true))
+                        .monospacedDigit().contentTransition(
+                            reduce ? .identity : .numericText(countsDown: true)
+                        )
                         .animation(reduce ? nil : .easeOut(duration: 0.22), value: s.remaining(t.date))
                 }
                 let link = s.tasks.first { $0.id == (s.live?.task_id ?? s.focusTask) }
-                if s.live == nil && s.page == "Today" {
+                if s.live == nil && s.page == "Tasks" {
                     Menu {
                         Button("Unlinked") { s.focusTask = nil }
                         ForEach(s.tasks.filter { !$0.completed }) { task in
@@ -337,5 +129,268 @@ struct MoodPicker: View {
                 Text("High")
             }.font(.caption2).foregroundStyle(Color.tone("muted"))
         }
+    }
+}
+
+struct TaskList: View {
+    @Environment(Store.self) var s
+    let groups: [TaskGroup]
+    let selecting: Bool
+    @Binding var selected: Set<String>
+    @State private var hovered: String?
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 20) {
+            if groups.isEmpty {
+                ContentUnavailableView(
+                    "No matching tasks", systemImage: "checklist",
+                    description: Text("Add a task or reset your filters."))
+            }
+            ForEach(groups) { group in
+                let collapsed = s.workspace.collapsed.contains(group.id)
+                Section {
+                    if !collapsed {
+                        ForEach(group.tasks) { task in
+                            row(task)
+                        }
+                    }
+                } header: {
+                    Button {
+                        if collapsed {
+                            s.workspace.collapsed.remove(group.id)
+                        } else {
+                            s.workspace.collapsed.insert(group.id)
+                        }
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: collapsed ? "chevron.right" : "chevron.down").font(
+                                .caption.bold()
+                            ).frame(width: 12)
+                            Text(group.name).font(.system(size: 14, weight: .semibold))
+                            Text("\(group.tasks.count)").monospacedDigit().font(.caption)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Color.tone("sidebar"), in: Capsule())
+                            Rectangle().fill(Color.tone("line")).frame(height: 1)
+                        }.foregroundStyle(Color.tone(group.id == "Date.0" ? "coral" : "muted")).contentShape(
+                            Rectangle())
+                    }.buttonStyle(.plain).accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    func row(_ task: PlannerTask) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                if selecting {
+                    if selected.contains(task.id) { selected.remove(task.id) } else { selected.insert(task.id) }
+                } else {
+                    s.move(task, to: task.completed ? .todo : .done)
+                }
+            } label: {
+                Image(
+                    systemName: selecting
+                        ? (selected.contains(task.id) ? "checkmark.square.fill" : "square") : task.status.icon
+                )
+                .font(.system(size: 20, weight: .light)).foregroundStyle(Color.tone(task.status.tone))
+            }.buttonStyle(.plain).disabled(s.busy || (selecting && task.completed))
+                .accessibilityLabel(
+                    (selecting ? "Select " : task.completed ? "Reopen " : "Complete ") + task.title
+                )
+                .accessibilityValue(
+                    selecting
+                        ? (selected.contains(task.id) ? "Selected" : "Not selected") : task.status.rawValue)
+            TaskDetails(task: task)
+            StatusMenu(task: task)
+        }.padding(.horizontal, 6).padding(.vertical, 5)
+            .background(
+                hovered == task.id ? Color.tone("sidebar") : .clear, in: RoundedRectangle(cornerRadius: 7)
+            )
+            .onHover { hovered = $0 ? task.id : nil }
+            .contextMenu { TaskActions(task: task) }
+    }
+}
+
+struct TaskActions: View {
+    @Environment(Store.self) var s
+    let task: PlannerTask
+    var body: some View {
+        Button("Edit task…") { s.panel = .task(task) }
+        if !task.completed {
+            Button("Link to focus") {
+                s.focusTask = task.id
+                s.focusKind = "work"
+                s.navigate("Focus")
+            }.disabled(s.live != nil)
+        }
+        Divider()
+        ForEach(TaskStatus.allCases, id: \.self) { state in
+            Button {
+                s.move(task, to: state)
+            } label: {
+                Label("Move to \(state.rawValue)", systemImage: state.icon)
+            }.disabled(s.busy || state == task.status)
+        }
+    }
+}
+
+struct StatusMenu: View {
+    let task: PlannerTask
+    var body: some View {
+        Menu {
+            TaskActions(task: task)
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 22, height: 22)
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Change status or edit \(task.title)").help("Task actions")
+    }
+}
+
+struct TaskDetails: View {
+    @Environment(Store.self) var s
+    let task: PlannerTask
+    var card = false
+    var body: some View {
+        Button {
+            s.panel = .task(task)
+        } label: {
+            VStack(alignment: .leading, spacing: card ? 12 : 6) {
+                Text(task.title).font(.system(size: 15, weight: .medium)).strikethrough(task.completed)
+                    .lineLimit(card ? 4 : 2).multilineTextAlignment(.leading).fixedSize(
+                        horizontal: false, vertical: true)
+                TaskTags {
+                    if let project = s.projects.first(where: { $0.id == task.project_id }) {
+                        HStack(spacing: 5) {
+                            Circle().fill(Color(hex: project.color)).frame(width: 7, height: 7)
+                            Text(project.name)
+                        }
+                    } else {
+                        Label("Personal", systemImage: "person")
+                    }
+                    if let priority = TaskPriority(rawValue: task.priority) {
+                        Label(priority.label, systemImage: "flag.fill").foregroundStyle(
+                            Color.tone(priority.tone))
+                    } else if card {
+                        Label("None", systemImage: "flag").accessibilityLabel("No priority")
+                    }
+                    if task.assignee_id != nil || card {
+                        let person = s.members.first { $0.id == task.assignee_id }
+                        Label(person?.name ?? "Unassigned", systemImage: "person.crop.circle")
+                    }
+                    if let day = task.effectiveDay {
+                        Label(day == s.today ? "Today" : s.displayDay(day), systemImage: "calendar")
+                            .foregroundStyle(Color.tone(day < s.today && !task.completed ? "coral" : "muted"))
+                    } else if card {
+                        Label("No date", systemImage: "calendar")
+                    }
+                    if let due = task.due_on, due != task.effectiveDay {
+                        Text("Due " + s.displayDay(due)).foregroundStyle(Color.tone("amber"))
+                            .padding(.horizontal, 6).padding(.vertical, 2).background(
+                                Color.tone("amber").opacity(0.1), in: Capsule())
+                    }
+                    ForEach(Array(task.labels.enumerated()), id: \.offset) { _, label in
+                        Text(label).foregroundStyle(Color.tone("soft_ink")).padding(.horizontal, 7)
+                            .padding(.vertical, 2).background(Color.tone("selected"), in: Capsule())
+                    }
+                    if task.recurrence != "none" {
+                        Image(systemName: "repeat").accessibilityLabel(task.recurrence)
+                    }
+                    if task.parent_id != nil {
+                        Image(systemName: "arrow.turn.down.right").accessibilityLabel("Subtask")
+                    }
+                    if task.reminder_at != nil { Image(systemName: "bell").accessibilityLabel("Reminder") }
+                }.font(.caption).lineLimit(1).foregroundStyle(Color.tone("muted"))
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+// Let metadata wrap at tag boundaries, including on narrow board cards.
+struct TaskTags: Layout {
+    func positions(_ views: Subviews, width: CGFloat) -> ([CGPoint], CGFloat) {
+        var points = [CGPoint]()
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var height: CGFloat = 0
+        for view in views {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                y += height + 6
+                x = 0
+                height = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + 12
+            height = max(height, size.height)
+        }
+        return (points, y + height)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 280
+        return CGSize(width: width, height: positions(subviews, width: width).1)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, point) in zip(subviews, positions(subviews, width: bounds.width).0) {
+            let width = min(view.sizeThatFits(.unspecified).width, bounds.width)
+            view.place(
+                at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y),
+                proposal: .init(width: width, height: nil))
+        }
+    }
+}
+
+struct TaskBoard: View {
+    let items: [PlannerTask]
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(TaskStatus.allCases, id: \.self) { status in
+                TaskColumn(status: status, items: items.filter { $0.status == status })
+            }
+        }
+    }
+}
+
+struct TaskColumn: View {
+    @Environment(Store.self) var s
+    let status: TaskStatus
+    let items: [PlannerTask]
+    @State var target = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: status.icon).foregroundStyle(Color.tone(status.tone))
+                Text(status.rawValue).font(.headline)
+                Spacer(minLength: 0)
+                Text("\(items.count)").monospacedDigit().foregroundStyle(Color.tone("muted"))
+            }.padding(5)
+            if status == .done && !s.workspace.filters.showCompleted {
+                Button("Show completed") { s.workspace.filters.showCompleted = true }
+                    .buttonStyle(.borderless).padding(6)
+            }
+            if items.isEmpty {
+                Text("Drop here").font(.callout).foregroundStyle(Color.tone("muted"))
+                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10).stroke(
+                            Color.tone("line"), style: StrokeStyle(dash: [5, 4])))
+            }
+            ForEach(items) { task in
+                VStack(alignment: .trailing, spacing: 6) {
+                    TaskDetails(task: task, card: true)
+                    StatusMenu(task: task)
+                }.padding(13).background(Color.tone("surface"), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.tone("line")))
+                    .contextMenu { TaskActions(task: task) }
+                    .draggable(s.drag(task))
+            }
+            Spacer(minLength: 12)
+        }.padding(9).frame(minWidth: 0, maxWidth: .infinity, minHeight: 290, alignment: .top)
+            .background(Color.tone(target ? "selected" : "sidebar"), in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+            .dropDestination(for: TaskDrag.self) { values, _ in
+                guard let task = s.dropped(values) else { return false }
+                s.move(task, to: status)
+                return true
+            } isTargeted: {
+                target = $0
+            }
     }
 }

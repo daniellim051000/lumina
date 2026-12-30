@@ -23,6 +23,9 @@
 		A4435FB2F937B493A52AF152 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507A4250566C46503439B0CA /* LoginView.swift */; };
 		A4ACFD565A050A284498A301 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4FABA13E5152B78389251328 /* Cocoa.framework */; };
 		AE6C3269CF824ED4E78E799F /* PlannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B50B43A69D6D941A3D4C40 /* PlannerView.swift */; };
+		CA6C3269CF824ED4E78E7990 /* TaskWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB50B43A69D6D941A3D4C40 /* TaskWorkspace.swift */; };
+		CA6C3269CF824ED4E78E7991 /* TaskModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB50B43A69D6D941A3D4C41 /* TaskModule.swift */; };
+		CA6C3269CF824ED4E78E7992 /* TaskCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB50B43A69D6D941A3D4C42 /* TaskCalendar.swift */; };
 		C4E8CE91C9D5B648A469E669 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21BF67D6DF99587904608B36 /* Design.swift */; };
 		DCB15946D3AE42E410440AF8 /* tokens.json in Resources */ = {isa = PBXBuildFile; fileRef = C95F25CAB55846AA34A1E42F /* tokens.json */; };
 		E5965388EB8E3F679C3E26E4 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B839AD22E2E9E3C22028B8AD /* ActivityView.swift */; };
@@ -31,6 +34,9 @@
 
 /* Begin PBXFileReference section */
 		05B50B43A69D6D941A3D4C40 /* PlannerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PlannerView.swift; path = Sources/LuminaMac/PlannerView.swift; sourceTree = "<group>"; };
+		CAB50B43A69D6D941A3D4C40 /* TaskWorkspace.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TaskWorkspace.swift; path = Sources/LuminaMac/TaskWorkspace.swift; sourceTree = "<group>"; };
+		CAB50B43A69D6D941A3D4C41 /* TaskModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TaskModule.swift; path = Sources/LuminaMac/TaskModule.swift; sourceTree = "<group>"; };
+		CAB50B43A69D6D941A3D4C42 /* TaskCalendar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TaskCalendar.swift; path = Sources/LuminaMac/TaskCalendar.swift; sourceTree = "<group>"; };
 		0C35F5BAAF4FFB23DBAD2D2C /* LuminaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LuminaApp.swift; path = Sources/LuminaMac/LuminaApp.swift; sourceTree = "<group>"; };
 		149BECDB1C3F9B8598589FB0 /* Lumina.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Lumina.entitlements; sourceTree = "<group>"; };
 		21BF67D6DF99587904608B36 /* Design.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Design.swift; path = Sources/LuminaMac/Design.swift; sourceTree = "<group>"; };
@@ -96,6 +102,9 @@
 				507A4250566C46503439B0CA /* LoginView.swift */,
 				0C35F5BAAF4FFB23DBAD2D2C /* LuminaApp.swift */,
 				05B50B43A69D6D941A3D4C40 /* PlannerView.swift */,
+				CAB50B43A69D6D941A3D4C40 /* TaskWorkspace.swift */,
+				CAB50B43A69D6D941A3D4C41 /* TaskModule.swift */,
+				CAB50B43A69D6D941A3D4C42 /* TaskCalendar.swift */,
 				9075BDD96F5B51C93B118A6B /* Store.swift */,
 				5079D2BDF5EB653AC5B1B757 /* lumina.svg */,
 				C95F25CAB55846AA34A1E42F /* tokens.json */,
@@ -239,6 +248,9 @@
 				A4435FB2F937B493A52AF152 /* LoginView.swift in Sources */,
 				58721883833339A0BA7896D4 /* LuminaApp.swift in Sources */,
 				AE6C3269CF824ED4E78E799F /* PlannerView.swift in Sources */,
+				CA6C3269CF824ED4E78E7990 /* TaskWorkspace.swift in Sources */,
+				CA6C3269CF824ED4E78E7991 /* TaskModule.swift in Sources */,
+				CA6C3269CF824ED4E78E7992 /* TaskCalendar.swift in Sources */,
 				53BFFF5786D88872E6DB811C /* Store.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

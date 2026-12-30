@@ -310,14 +310,12 @@ struct JournalRow: View {
     }
     @ViewBuilder var actions: some View {
         if b.kind == "todo" && !b.text.isEmpty {
-            Button("Create task in Inbox") {
+            Button("Create task") {
                 options = false
                 sheet.book?.run { api in
                     _ = try await api.addTask(
-                        .init(
-                            completed: false, labels: [], notes: "", priority: 0, recurrence: "none",
-                            title: b.text))
-                    sheet.book?.store?.notice = "Task created in Inbox."
+                        .capture(b.text))
+                    sheet.book?.store?.notice = "Personal task created."
                     await sheet.book?.store?.refresh()
                 }
             }
