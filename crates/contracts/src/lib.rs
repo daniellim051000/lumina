@@ -82,17 +82,20 @@ model!(Invitation {
     expires_at: String
 });
 model!(Invitations { items:Vec<Invitation> });
+// Old servers and locally recovered drafts may lack workflow fields.
+// An omitted in_progress on edit preserves the current open task's state.
 model!(Task {
     id:String, title:String, notes:String, completed:bool, project_id:Option<String>,
     assignee_id:Option<String>, parent_id:Option<String>, labels:Vec<String>, priority:i32,
     scheduled_on:Option<String>, due_on:Option<String>, reminder_at:Option<String>,
-    recurrence:String, version:i64, completed_at:Option<String>, created_by:String
+    recurrence:String, version:i64, completed_at:Option<String>, created_by:String,
+    in_progress:Option<bool>, created_at:Option<String>
 });
 model!(TaskInput {
     title:String, notes:String, completed:bool, project_id:Option<String>,
     assignee_id:Option<String>, parent_id:Option<String>, labels:Vec<String>, priority:i32,
     scheduled_on:Option<String>, due_on:Option<String>, reminder_at:Option<String>,
-    recurrence:String, version:Option<i64>
+    recurrence:String, version:Option<i64>, in_progress:Option<bool>
 });
 model!(Tasks { items:Vec<Task>, next_cursor:Option<String> });
 model!(TaskRef {

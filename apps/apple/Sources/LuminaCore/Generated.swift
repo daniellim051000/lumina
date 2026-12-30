@@ -677,9 +677,11 @@ public struct PlannerTask: Codable, Equatable, Sendable, Identifiable {
     public var assignee_id: String?
     public var completed: Bool
     public var completed_at: String?
+    public var created_at: String?
     public var created_by: String
     public var due_on: String?
     public var id: String
+    public var in_progress: Bool?
     public var labels: [String]
     public var notes: String
     public var parent_id: String?
@@ -690,13 +692,15 @@ public struct PlannerTask: Codable, Equatable, Sendable, Identifiable {
     public var scheduled_on: String?
     public var title: String
     public var version: Int
-    public init(assignee_id: String? = nil, completed: Bool, completed_at: String? = nil, created_by: String, due_on: String? = nil, id: String, labels: [String], notes: String, parent_id: String? = nil, priority: Int, project_id: String? = nil, recurrence: String, reminder_at: String? = nil, scheduled_on: String? = nil, title: String, version: Int) {
+    public init(assignee_id: String? = nil, completed: Bool, completed_at: String? = nil, created_at: String? = nil, created_by: String, due_on: String? = nil, id: String, in_progress: Bool? = nil, labels: [String], notes: String, parent_id: String? = nil, priority: Int, project_id: String? = nil, recurrence: String, reminder_at: String? = nil, scheduled_on: String? = nil, title: String, version: Int) {
         self.assignee_id = assignee_id
         self.completed = completed
         self.completed_at = completed_at
+        self.created_at = created_at
         self.created_by = created_by
         self.due_on = due_on
         self.id = id
+        self.in_progress = in_progress
         self.labels = labels
         self.notes = notes
         self.parent_id = parent_id
@@ -714,6 +718,7 @@ public struct TaskInput: Codable, Equatable, Sendable {
     public var assignee_id: String?
     public var completed: Bool
     public var due_on: String?
+    public var in_progress: Bool?
     public var labels: [String]
     public var notes: String
     public var parent_id: String?
@@ -724,10 +729,11 @@ public struct TaskInput: Codable, Equatable, Sendable {
     public var scheduled_on: String?
     public var title: String
     public var version: Int?
-    public init(assignee_id: String? = nil, completed: Bool, due_on: String? = nil, labels: [String], notes: String, parent_id: String? = nil, priority: Int, project_id: String? = nil, recurrence: String, reminder_at: String? = nil, scheduled_on: String? = nil, title: String, version: Int? = nil) {
+    public init(assignee_id: String? = nil, completed: Bool, due_on: String? = nil, in_progress: Bool? = nil, labels: [String], notes: String, parent_id: String? = nil, priority: Int, project_id: String? = nil, recurrence: String, reminder_at: String? = nil, scheduled_on: String? = nil, title: String, version: Int? = nil) {
         self.assignee_id = assignee_id
         self.completed = completed
         self.due_on = due_on
+        self.in_progress = in_progress
         self.labels = labels
         self.notes = notes
         self.parent_id = parent_id

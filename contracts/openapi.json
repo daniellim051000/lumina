@@ -1391,6 +1391,12 @@
               "null"
             ]
           },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_by": {
             "type": "string"
           },
@@ -1402,6 +1408,12 @@
           },
           "id": {
             "type": "string"
+          },
+          "in_progress": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "labels": {
             "items": {
@@ -1478,6 +1490,12 @@
           "due_on": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "in_progress": {
+            "type": [
+              "boolean",
               "null"
             ]
           },

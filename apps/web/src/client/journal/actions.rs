@@ -139,6 +139,7 @@ impl Book {
             title: b.text(),
             notes: String::new(),
             completed: false,
+            in_progress: None,
             project_id: None,
             assignee_id: None,
             parent_id: None,
