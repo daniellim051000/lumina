@@ -156,7 +156,7 @@ impl Book {
             async move { api::send::<Task>("POST", "/tasks", &input).await },
             |s, _| {
                 s.c.schedule_sync();
-                s.c.notify("Created a personal task in Inbox.")
+                s.c.notify("Created a personal task.")
             },
         )
     }

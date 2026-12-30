@@ -8,8 +8,13 @@ pub fn icon(name: &str) -> impl IntoView {
             "M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0"
         }
         "Today" => "M5 16a7 7 0 0114 0M2 17h20M6 21h12M12 2v3M3 7l2 2m16-2-2 2",
-        "Inbox" => "M4 5h16l2 11v4H2v-4L4 5ZM2 15h6l2 3h4l2-3h6",
-        "Upcoming" => "M4 6h16v15H4zM4 10h16M8 3v5m8-5v5m-8 6h3",
+        "Tasks" => "M3 6l2 2 4-5M3 15l2 2 4-5M12 6h9M12 15h9",
+        "List" => "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11",
+        "Board" => "M3 4h5v15H3zM10 4h5v10h-5zM17 4h4v12h-4z",
+        "filter" => "M3 6h18M6 12h12M9 18h6",
+        "sort" => "M4 6h10M4 11h7M4 16h4M18 5v15m-3-3 3 3 3-3",
+        "group" => "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
+        "Calendar" => "M4 6h16v15H4zM4 10h16M8 3v5m8-5v5m-8 6h3",
         "Focus" => "M9 2h6m-3 0v3m7 1 2-2M12 9v4l3 2M21 14a9 9 0 11-18 0 9 9 0 0118 0",
         "Journal" => "M5 3h14v18H6a2 2 0 01-2-2V5a2 2 0 012-2m-2 15q0-2 3-2h12M8 3v13",
         "Insights" => "M3 20h18M6 15v-4m6 8V5m6 14V9",

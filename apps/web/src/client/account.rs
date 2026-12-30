@@ -195,7 +195,7 @@ pub fn render(c: Client, panel: Panel) -> Content {
                     .await?;
                     c.links.update_value(|l| l.invite.clear());
                     c.refresh().await?;
-                    c.navigate(&project.id);
+                    c.select_project(&project.id);
                     Ok(())
                 },
             ),
