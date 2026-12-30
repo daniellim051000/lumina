@@ -209,13 +209,13 @@ extension JournalPage {
         guard let sheet = current, sheet.id == id else { return }
         let destination: Visit?
         switch backward {
-        case true:
+        case .some(true):
             destination = back.popLast()
             if let departure { forward.append(departure) }
-        case false:
+        case .some(false):
             destination = forward.popLast()
             if let departure { back.append(departure) }
-        case nil:
+        case .none:
             destination = nil
             forward.removeAll()
             if let departure { back.append(departure) }
