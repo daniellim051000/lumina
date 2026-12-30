@@ -452,6 +452,8 @@ def check_editor(p, click, screenshot, state):
     assert (
         task["title"] == "Walk by the water"
         and not task["project_id"]
+        and not task["scheduled_on"]
+        and not task["due_on"]
         and not task["notes"]
     )
     act("append")

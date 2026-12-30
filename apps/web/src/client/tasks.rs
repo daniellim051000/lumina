@@ -1,5 +1,5 @@
 use super::{api, forms::*, state::Client};
-use crate::model::visible;
+use crate::model::{STATUS, status};
 use leptos::{prelude::*, task::spawn_local};
 use lumina_contracts::*;
 use wasm_bindgen::JsCast;
@@ -8,35 +8,41 @@ pub fn draft_key(id: Option<&str>, parent: Option<&str>) -> String {
     match (id, parent) {
         (Some(id), _) => format!("task.{id}"),
         (_, Some(parent)) => format!("task.child.{parent}"),
-        _ => "task.new".into(),
+        _ => "task.capture".into(),
     }
 }
-fn create(c: Client, title: String) -> TaskInput {
-    let page = c.page.get_untracked();
-    let (scheduled_on, project_id) = c.data.with_untracked(|s| {
-        let date = match page.as_str() {
-            "Today" => Some(s.today.clone()),
-            "Upcoming" => s
-                .today
-                .parse::<chrono::NaiveDate>()
-                .ok()
-                .and_then(|d| d.succ_opt())
-                .map(|d| d.to_string()),
-            _ => None,
-        };
-        (
-            date,
-            s.projects
-                .iter()
-                .find(|p| p.id == page)
-                .map(|p| p.id.clone()),
-        )
-    });
+#[derive(Clone, PartialEq)]
+pub struct Compose {
+    pub key: String,
+    pub project: Option<String>,
+    pub day: Option<String>,
+    pub quick: Option<String>,
+}
+pub fn compose(c: Client, day: Option<String>, inline: bool) {
+    let project = c.view.with_untracked(|v| v.project());
+    let scope = project.as_deref().unwrap_or("personal");
+    let key = format!(
+        "task.compose.{scope}.{}",
+        day.as_deref()
+            .unwrap_or(if inline { "inline" } else { "new" })
+    );
+    let quick = inline.then(|| quick_key(project.as_deref()));
+    c.open(Panel::Compose(Compose {
+        key,
+        project,
+        day,
+        quick,
+    }))
+}
+pub fn quick_key(project: Option<&str>) -> String {
+    format!("quick.tasks.{}", project.unwrap_or("personal"))
+}
+fn create(title: String, project_id: Option<String>, scheduled_on: Option<String>) -> TaskInput {
     TaskInput {
         title,
         notes: String::new(),
         completed: false,
-        in_progress: None,
+        in_progress: Some(false),
         project_id,
         assignee_id: None,
         parent_id: None,
@@ -78,25 +84,46 @@ async fn save(id: Option<&str>, task: TaskInput) -> api::Result {
     };
     Ok(())
 }
-pub fn toggle(c: Client, id: &str) {
-    let Some(mut task) = get(c, id) else { return };
-    task.completed = !task.completed;
-    let id = id.to_owned();
-    c.submit(async move { save(Some(&id), task).await });
+pub fn transition(c: Client, t: &Task, next: &str) {
+    if status(t) == next {
+        return;
+    }
+    let mut task = input(t);
+    task.completed = next == "Done";
+    task.in_progress = Some(next == "In progress");
+    let id = t.id.clone();
+    c.submit(async move { save(Some(&id), task).await })
 }
-pub fn quick(c: Client, event: web_sys::SubmitEvent) {
+pub fn schedule(c: Client, t: &Task, day: &str) {
+    if t.due_on.as_deref().is_some_and(|d| day > d) {
+        c.open(Panel::Task(Some(t.id.clone()), None));
+        c.error.set(Some(
+            "That day is after the deadline. Adjust the dates before saving.".into(),
+        ));
+        return;
+    }
+    if t.scheduled_on.as_deref() == Some(day) {
+        return;
+    }
+    let mut task = input(t);
+    task.scheduled_on = Some(day.into());
+    let id = t.id.clone();
+    c.submit(async move { save(Some(&id), task).await })
+}
+pub fn quick(c: Client, event: web_sys::SubmitEvent, project: Option<String>) {
     let f = Fields::submit(event);
     let title = f.get("title").trim().to_owned();
     if title.is_empty() {
-        c.open(Panel::Task(None, None));
+        compose(c, None, true);
         return;
     }
-    let key = format!("quick.{}", c.page.get_untracked());
-    let task = create(c, title.clone());
+    let key = quick_key(project.as_deref());
+    let task = create(title.clone(), project, None);
+    let generation = c.generation.get_value();
     c.submit(async move {
         save(None, task).await?;
-        if c.read::<String>(&key)
-            .is_some_and(|text| text.trim() == title)
+        if generation == c.generation.get_value()
+            && c.read::<String>(&key).is_some_and(|v| v.trim() == title)
         {
             c.discard(&key)
         }
@@ -129,6 +156,8 @@ fn read(f: Fields, base: &TaskInput) -> TaskInput {
     TaskInput {
         title: f.get("title").trim().into(),
         notes: f.get("notes"),
+        completed: f.get("status") == "Done",
+        in_progress: Some(f.get("status") == "In progress"),
         assignee_id: f.opt("assignee_id"),
         project_id,
         labels: f.list("labels"),
@@ -140,10 +169,19 @@ fn read(f: Fields, base: &TaskInput) -> TaskInput {
         ..base.clone()
     }
 }
-pub fn editor(c: Client, id: Option<String>, parent: Option<String>) -> Content {
-    let key = draft_key(id.as_deref(), parent.as_deref());
+pub fn editor(
+    c: Client,
+    id: Option<String>,
+    parent: Option<String>,
+    seed: Option<Compose>,
+) -> Content {
+    let key = seed
+        .as_ref()
+        .map(|v| v.key.clone())
+        .unwrap_or_else(|| draft_key(id.as_deref(), parent.as_deref()));
     let recovered = c.read::<TaskInput>(&key);
-    let quick = format!("quick.{}", c.page.get_untracked());
+    let quick = seed.as_ref().and_then(|v| v.quick.clone());
+    let original = quick.as_ref().and_then(|k| c.read::<String>(k));
     let initial = if let Some(id) = id.as_ref() {
         let Some(task) = get(c, id) else {
             return content("Task unavailable", "This task is no longer available.");
@@ -156,16 +194,32 @@ pub fn editor(c: Client, id: Option<String>, parent: Option<String>) -> Content 
                 "This parent task is no longer available.",
             );
         };
-        let mut child = create(c, String::new());
+        let mut child = create(String::new(), None, None);
         child.project_id = task.project_id;
         child.parent_id = Some(parent.clone());
         child.scheduled_on = task.scheduled_on.or(child.scheduled_on);
         child
     } else {
-        create(c, c.read(&quick).unwrap_or_default())
+        create(
+            original.clone().unwrap_or_default(),
+            seed.as_ref().and_then(|v| v.project.clone()),
+            seed.as_ref().and_then(|v| v.day.clone()),
+        )
     };
     let saved = recovered.is_some();
-    let task = recovered.unwrap_or(initial);
+    let mut task = recovered.unwrap_or_else(|| initial.clone());
+    if task.in_progress.is_none() {
+        task.in_progress = initial.in_progress
+    }
+    if task.project_id.as_ref().is_some_and(|id| {
+        !c.data
+            .with_untracked(|s| s.projects.iter().any(|p| &p.id == id))
+    }) {
+        return content(
+            "Project unavailable",
+            "This draft is still on this device. Restore project access to continue.",
+        );
+    }
     let title = if id.is_some() {
         "Edit task"
     } else if parent.is_some() {
@@ -177,7 +231,49 @@ pub fn editor(c: Client, id: Option<String>, parent: Option<String>) -> Content 
     let projects = c.data.with_untracked(|s| s.projects.clone());
     let selected = RwSignal::new(task.project_id.clone().unwrap_or_default());
     let assignee = task.assignee_id.clone().unwrap_or_default();
+    let state = if task.completed {
+        "Done"
+    } else if task.in_progress.unwrap_or(false) {
+        "In progress"
+    } else {
+        "To do"
+    };
     let fields = view! {
+        <div class="form-row">
+            <label>
+                "Status"
+                <select name="status">
+                    {STATUS
+                        .into_iter()
+                        .map(|v| view! { <option selected=v == state>{v}</option> })
+                        .collect_view()}
+                </select>
+            </label>
+
+            <label>
+                "Project"
+                <select
+                    name="project_id"
+                    disabled=locked
+                    on:change=move |ev| selected.set(event_target_value(&ev))
+                >
+                    <option value="">"Personal"</option>
+                    {projects
+                        .iter()
+                        .map(|p| {
+                            view! {
+                                <option
+                                    value=p.id.clone()
+                                    selected=task.project_id.as_ref() == Some(&p.id)
+                                >
+                                    {p.name.clone()}
+                                </option>
+                            }
+                        })
+                        .collect_view()}
+                </select>
+            </label>
+        </div>
         <label>
             "Task name"
             <input autofocus name="title" prop:value=task.title.clone() required maxlength=500 />
@@ -202,30 +298,7 @@ pub fn editor(c: Client, id: Option<String>, parent: Option<String>) -> Content 
             </label>
         </div>
         <details>
-            <summary>"Project, priority and more"</summary>
-            <label>
-                "Project"
-                <select
-                    name="project_id"
-                    disabled=locked
-                    on:change=move |ev| selected.set(event_target_value(&ev))
-                >
-                    <option value="">"Personal"</option>
-                    {projects
-                        .iter()
-                        .map(|p| {
-                            view! {
-                                <option
-                                    value=p.id.clone()
-                                    selected=task.project_id.as_ref() == Some(&p.id)
-                                >
-                                    {p.name.clone()}
-                                </option>
-                            }
-                        })
-                        .collect_view()}
-                </select>
-            </label>
+            <summary>"Assignment, priority and more"</summary>
             <label>
                 "Assigned to"<select name="assignee_id" disabled=move || selected.get().is_empty()>
                     <option value="">"Unassigned"</option>
@@ -325,7 +398,9 @@ pub fn editor(c: Client, id: Option<String>, parent: Option<String>) -> Content 
         }
     });
     let discard = saved.then(|| {
-        let panel = Panel::Task(id.clone(), parent);
+        let panel = seed
+            .map(Panel::Compose)
+            .unwrap_or_else(|| Panel::Task(id.clone(), parent));
         let key = key.clone();
         view! {
             <small>"Recovered draft from this device."</small>
@@ -352,11 +427,39 @@ pub fn editor(c: Client, id: Option<String>, parent: Option<String>) -> Content 
                     let id = id.clone();
                     let key = key.clone();
                     let quick = quick.clone();
+                    let original = original.clone();
+                    let generation = c.generation.get_value();
+                    if next
+                        .scheduled_on
+                        .as_ref()
+                        .zip(next.due_on.as_ref())
+                        .is_some_and(|(d, due)| d > due)
+                    {
+                        c.error
+                            .set(Some("Scheduled date must be on or before the deadline.".into()));
+                        return;
+                    }
+                    if next
+                        .project_id
+                        .as_ref()
+                        .is_some_and(|id| {
+                            !c.data.with_untracked(|s| s.projects.iter().any(|p| &p.id == id))
+                        })
+                    {
+                        c.error
+                            .set(Some("Project unavailable. This draft has not been sent.".into()));
+                        return;
+                    }
                     c.store(&key, &next);
                     c.submit(async move {
-                        save(id.as_deref(), next).await?;
-                        c.discard(&key);
-                        if !locked {
+                        save(id.as_deref(), next.clone()).await?;
+                        if generation != c.generation.get_value() {
+                            return Ok(());
+                        }
+                        if c.read::<TaskInput>(&key).as_ref() == Some(&next) {
+                            c.discard(&key);
+                        }
+                        if let Some(quick) = quick && c.read::<String>(&quick) == original {
                             c.discard(&quick)
                         }
                         Ok(())
@@ -374,12 +477,11 @@ pub fn editor(c: Client, id: Option<String>, parent: Option<String>) -> Content 
     )
 }
 pub fn bulk(c: Client) -> Content {
-    let query = c.query.get_untracked();
-    let page = c.page.get_untracked();
+    let v = c.view.get_untracked();
     let rows = c.data.with_untracked(|s| {
-        s.tasks
-            .iter()
-            .filter(|t| !t.completed && visible(t, &page, &s.today, &query))
+        v.items(s)
+            .into_iter()
+            .filter(|t| !t.completed && !v.collapsed.contains(&v.group_key(s, t)))
             .cloned()
             .collect::<Vec<_>>()
     });

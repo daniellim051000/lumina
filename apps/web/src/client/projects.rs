@@ -68,7 +68,7 @@ pub fn editor(c: Client, id: Option<String>) -> Content {
                 )
                 .await?;
                 c.refresh().await?;
-                c.navigate(&saved.id);
+                c.select_project(&saved.id);
                 Ok(())
             }
         }),

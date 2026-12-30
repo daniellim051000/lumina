@@ -1,9 +1,8 @@
-use super::{focus as timer, forms::Panel, icon::icon, journal, state::Client, tasks};
-use crate::model::{Snapshot, visible};
+use super::{focus as timer, forms::Panel, icon::icon, journal, state::Client, workspace};
+use crate::model::Snapshot;
 use leptos::prelude::*;
-use lumina_contracts::Task;
 
-pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
+pub fn body(s: &Snapshot, page: &str) -> AnyView {
     let c = expect_context::<Client>();
     match page {
         "Journal" => journal::editor(c),
@@ -119,220 +118,17 @@ pub fn body(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
                </section>
            }.into_any()
         },
-        _ => agenda(s,page,query)
+        _ => workspace::render(c,s)
     }
 }
-fn agenda(s: &Snapshot, page: &str, query: RwSignal<String>) -> AnyView {
-    let c = expect_context::<Client>();
-    let quick_key = format!("quick.{page}");
-    let draft = c.read::<String>(&quick_key).unwrap_or_default();
-    let is_today = page == "Today";
-    let page = page.to_string();
-    let list = s.clone();
-    view! {
-        <div class=if is_today { "day-layout" } else { "list-layout" }>
-            <section class="agenda">
-                <div class="section-head">
-                    <h2>{if is_today { "Your agenda" } else { "Tasks" }}</h2>
-                    <button
-                        data-do="bulk"
-                        on:click=move |_| c.open(Panel::Bulk)
-                        class="tool"
-                        aria-label="Select tasks for bulk completion"
-                        title="Select tasks"
-                    >
-                        {icon("bulk")}
-                    </button>
-                </div>
-                <form
-                    on:submit=move |event| tasks::quick(c, event)
-                    id="quick-add"
-                    class="add-inline"
-                >
-                    <button aria-label="Add task" type="submit">
-                        {icon("plus")}
-                    </button>
-                    <input
-                        name="title"
-                        aria-label="New task"
-                        id="quick-title"
-                        maxlength="500"
-                        placeholder="Add a task"
-                        prop:value=draft
-                        on:input=move |e| c.store(&quick_key, &event_target_value(&e))
-                        autocomplete="off"
-                    />
-                    <button
-                        type="button"
-                        data-do="new-task"
-                        on:click=move |_| c.open(Panel::Task(None, None))
-                        title="Add task details"
-                        aria-label="Add task details"
-                    >
-                        {icon("settings")}
-                    </button>
-                </form>
-                {move || {
-                    let q = query.get();
-                    let mut items = list
-                        .tasks
-                        .iter()
-                        .filter(|t| visible(t, &page, &list.today, &q))
-                        .collect::<Vec<_>>();
-                    if page == "Upcoming" && q.is_empty() {
-                        items.sort_by_key(|t| t.scheduled_on.as_ref().or(t.due_on.as_ref()));
-                    } else {
-                        items.sort_by_key(|t| if t.priority == 0 { 5 } else { t.priority });
-                    }
-                    if items.is_empty() {
-                        return empty(
-                                "leaf",
-                                "A little breathing room",
-                                if q.is_empty() {
-                                    "Add a task when you’re ready."
-                                } else {
-                                    "No tasks match your search."
-                                },
-                            )
-                            .into_any();
-                    }
-                    [(0, "Priority"), (1, "To do"), (2, "Completed")]
-                        .into_iter()
-                        .filter_map(|(n, label)| {
-                            let tasks = items
-                                .iter()
-                                .filter(|t| {
-                                    if t.completed {
-                                        n == 2
-                                    } else if (1..=2).contains(&t.priority) {
-                                        n == 0
-                                    } else {
-                                        n == 1
-                                    }
-                                })
-                                .collect::<Vec<_>>();
-                            (!tasks.is_empty())
-                                .then(|| {
-                                    view! {
-                                        <div class="group">
-                                            <h3>{label}<span>{tasks.len()}</span></h3>
-                                            {tasks
-                                                .into_iter()
-                                                .map(|t| task_row(t, &list))
-                                                .collect_view()}
-                                        </div>
-                                    }
-                                })
-                        })
-                        .collect_view()
-                        .into_any()
-                }}
-            </section>
-            {is_today
-                .then(|| {
-                    view! { <aside class="rail">{focus(s)}{progress(s)}{mood(s)}</aside> }
-                })}
-        </div>
-    }
-    .into_any()
+pub fn daily(s: &Snapshot) -> impl IntoView {
+    view! {<aside class="rail" aria-label="Daily tools">{focus(s)}{progress(s)}{mood(s)}</aside>}
 }
-fn empty(icon_name: &str, title: &'static str, description: &'static str) -> impl IntoView {
+pub fn empty(icon_name: &str, title: &'static str, description: &'static str) -> impl IntoView {
     view! { <div class="empty">{icon(icon_name)}<h3>{title}</h3><p>{description}</p></div> }
 }
-fn task_row(t: &Task, s: &Snapshot) -> impl IntoView {
-    let c = expect_context::<Client>();
-    let project = s
-        .projects
-        .iter()
-        .find(|p| Some(&p.id) == t.project_id.as_ref());
-    let assignee = project
-        .and_then(|p| {
-            p.members
-                .iter()
-                .find(|m| Some(&m.id) == t.assignee_id.as_ref())
-        })
-        .map(|m| m.name.clone());
-    let meta = project
-        .map(|p| p.name.clone())
-        .unwrap_or_else(|| "Personal".into());
-    let priority = ["", "Urgent", "High", "Medium", "Low"]
-        .get(t.priority as usize)
-        .copied()
-        .unwrap_or("");
-    view! {
-        <div class="task" class:done=t.completed>
-            <button
-                class="complete"
-                data-do="toggle"
-                on:click={
-                    let id = t.id.clone();
-                    move |_| tasks::toggle(c, &id)
-                }
-                data-id=t.id.clone()
-                aria-label=format!(
-                    "{} {}",
-                    if t.completed { "Reopen" } else { "Complete" },
-                    t.title,
-                )
-            >
-                {t.completed.then(|| icon("check"))}
-            </button>
-            <button
-                class="task-body"
-                data-do="task"
-                on:click={
-                    let id = t.id.clone();
-                    move |_| c.open(Panel::Task(Some(id.clone()), None))
-                }
-                data-id=t.id.clone()
-            >
-                <strong>{if t.parent_id.is_some() { "↳ " } else { "" }}{t.title.clone()}</strong>
-                <span class="task-meta">
-                    <span class="scope">
-                        <i style:background=project
-                            .map(|p| p.color.clone())
-                            .unwrap_or_else(|| "var(--muted)".into())></i>
-                        {meta}
-                    </span>
-                    {assignee.map(|name| view! { <span>{name}</span> })}
-                    {t
-                        .labels
-                        .iter()
-                        .take(2)
-                        .map(|l| view! { <span class="tag">{l.clone()}</span> })
-                        .collect_view()}
-                    {t
-                        .scheduled_on
-                        .as_ref()
-                        .filter(|d| *d != &s.today)
-                        .map(|d| view! { <span>{d.clone()}</span> })}
-                    {t
-                        .due_on
-                        .as_ref()
-                        .filter(|d| *d != &s.today)
-                        .map(|d| view! { <span>{format!("Due {d}")}</span> })}
-                </span>
-            </button>
-            {(!t.completed && !priority.is_empty())
-                .then(|| {
-                    view! {
-                        <span class=format!(
-                            "priority p{}",
-                            t.priority,
-                        )>{icon("flag")}{priority}</span>
-                    }
-                })}
-        </div>
-    }
-}
 fn progress(s: &Snapshot) -> impl IntoView {
-    let tasks = s
-        .tasks
-        .iter()
-        .filter(|t| visible(t, "Today", &s.today, ""))
-        .collect::<Vec<_>>();
-    let done = tasks.iter().filter(|t| t.completed).count();
-    let total = tasks.len();
+    let (done, total) = s.progress();
     view! {
         <section class="progress">
             <div class="section-head">

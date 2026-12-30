@@ -25,8 +25,19 @@ server = ThreadingHTTPServer(
     partial(Static, directory=os.getenv("LUMINA_WEB_DIST", str(root / "dist"))),
 )
 Thread(target=server.serve_forever, daemon=True).start()
-now = lambda: datetime.now(timezone.utc)
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
 today = now().astimezone(ZoneInfo("Asia/Kuala_Lumpur")).date().isoformat()
+
+
+def on_day(offset):
+    return (datetime.fromisoformat(today).date() + timedelta(days=offset)).isoformat()
+
+
 profile = dict(
     id="me",
     email="demo@lumina.test",
@@ -51,6 +62,7 @@ projects = [
         [("Studio", "#478c81"), ("Home", "#c18b54"), ("Writing", "#9b79b6")]
     )
 ]
+projects[0]["members"].append(dict(id="sam", name="Sam Field"))
 tasks = []
 for i, (title, priority, project, labels) in enumerate(
     [
@@ -61,6 +73,9 @@ for i, (title, priority, project, labels) in enumerate(
         ("Pick up sourdough and fruit", 0, "1", []),
         ("Morning pages", 0, None, []),
         ("Confirm the print samples", 0, "0", []),
+        ("Organize the reference library", 4, "2", ["Research"]),
+        ("Book a studio visit", 0, "0", ["Design"]),
+        ("Water the balcony herbs", 0, "1", ["Garden"]),
     ]
 ):
     tasks.append(
@@ -69,7 +84,9 @@ for i, (title, priority, project, labels) in enumerate(
             title=title,
             notes="",
             created_by="me",
-            completed=i >= 5,
+            completed=i in (5, 6),
+            in_progress=i in (0, 3, 7),
+            created_at=(now() - timedelta(days=10 - i)).isoformat(),
             project_id=project,
             labels=labels,
             priority=priority,
@@ -78,6 +95,16 @@ for i, (title, priority, project, labels) in enumerate(
             version=1,
         )
     )
+tasks[0].update(
+    due_on=on_day(2),
+    assignee_id="sam",
+    reminder_at="2027-01-24T15:00:00Z",
+    notes="Nursery",
+)
+tasks[1].update(scheduled_on=on_day(-1), assignee_id="me")
+tasks[7].update(scheduled_on=on_day(1))
+tasks[8].update(scheduled_on=None)
+tasks[9].update(scheduled_on=on_day(3))
 focus = dict(
     settings=dict(
         selected=0,
@@ -100,6 +127,7 @@ conflict = False
 offline = False
 calls = []
 comments = []
+invitations = []
 starts = []
 fail_start = False
 
@@ -147,11 +175,37 @@ def api(route):
             projects.append(pr)
             return reply(pr)
         return reply(dict(items=projects, invites_left=4))
+    if path == "/invitations/accept":
+        assert v["token"] == "invite-studio"
+        return reply(projects[0])
+    if path == "/projects/new/invitations":
+        invite = dict(
+            id="sent",
+            project_id="new",
+            project_name=projects[-1]["name"],
+            email=v["email"],
+            expires_at=now().isoformat(),
+        )
+        invitations.append(invite)
+        return reply(invite)
+    if path == "/invitations":
+        return reply(dict(items=invitations))
+    if path == "/invitations/sent" and verb == "DELETE":
+        invitations.clear()
+        return reply(dict(ok=True))
+    if path == "/projects/new" and verb == "PUT":
+        projects[-1].update(v)
+        projects[-1]["version"] += 1
+        return reply(projects[-1])
+    if path.startswith("/projects/new?") and verb == "DELETE":
+        projects.pop()
+        return reply(dict(ok=True))
     if path == "/tasks/bulk":
         for item in v["tasks"]:
             t = tasks[int(item["id"])]
             assert t["version"] == item["version"]
             t["completed"] = v["completed"]
+            t["in_progress"] = False
             t["version"] += 1
         return reply(dict(ok=True))
     if path == "/me/email":
@@ -206,6 +260,9 @@ def api(route):
         if conflict:
             return reply(dict(code="conflict", message="version conflict"), 409)
         t = tasks[int(path.split("/")[-1])]
+        assert t["project_id"] == v["project_id"]
+        assert v["version"] == t["version"]
+        assert not (v["in_progress"] and v["completed"])
         t.update(v)
         t["version"] += 1
         return reply(t)
@@ -262,7 +319,9 @@ with sync_playwright() as pw:
 
     def screenshot(name):
         p.wait_for_timeout(250)
-        p.screenshot(path=str(out / (name + ".png")))
+        p.screenshot(
+            path=str(out / (name + ".png")), full_page=name.startswith("tasks-calendar")
+        )
 
     def click(selector):
         p.locator(selector).first.click()
@@ -285,16 +344,268 @@ with sync_playwright() as pw:
     p.set_viewport_size({"width": 1280, "height": 840})
     p.emulate_media(color_scheme="light")
     signin()
-    screenshot("today-light")
-    p.emulate_media(color_scheme="dark")
-    screenshot("today-dark")
+    scope = p.get_by_label("Project scope")
+    completed = p.get_by_label("Show completed", exact=True)
+    search = p.locator("#search")
+
+    def layout(name):
+        click(f'[data-layout="{name}"]')
+
+    def capture_layouts():
+        for name in ["List", "Board", "Calendar"]:
+            layout(name)
+            for theme in ["light", "dark"]:
+                p.emulate_media(color_scheme=theme)
+                screenshot("tasks-" + name.lower() + "-" + theme)
+            for width in [900, 375, 320]:
+                p.set_viewport_size({"width": width, "height": 812})
+                assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), (
+                    name,
+                    width,
+                )
+                if width == 375:
+                    screenshot("tasks-" + name.lower() + "-narrow")
+            p.set_viewport_size({"width": 1280, "height": 840})
+        layout("List")
+
+    expect(p.locator("[data-nav]")).to_have_count(4)
+    expect(p.locator(".task")).to_have_count(8)
+    expect(p.locator(".group h3")).to_have_count(4)
+    expect(p.locator(".daily")).to_be_hidden()
+    capture_layouts()
+
+    def filter_by(label, value):
+        click("[data-do=filter]")
+        p.locator(".filters").get_by_label(label, exact=True).select_option(value)
+        click(".filters .primary")
+
+    def reset():
+        click("[data-do=reset]")
+
+    def day(offset):
+        return p.locator(f'[data-day="{on_day(offset)}"]')
+
+    def card(index):
+        return p.locator(f'.task[data-task="{index}"]')
+
+    scope.select_option("0")
+    search.fill("nURsery")
+    expect(card(0)).to_be_visible()
+    expect(p.locator(".task")).to_have_count(1)
+    search.fill("garden")
+    expect(p.locator(".task")).to_have_count(0)
+    search.fill("DESIGN")
+    expect(p.locator(".task")).to_have_count(2)
+    p.get_by_label("Group", exact=True).select_option("Assignee")
+    p.get_by_label("Sort", exact=True).select_option("Priority")
+    click(".group h3 button")
+    click("[data-do=bulk]")
+    expect(p.locator("dialog input")).to_have_count(1)
+    p.keyboard.press("Escape")
+    layout("Board")
+    expect(p.get_by_label("Group", exact=True)).to_be_hidden()
+    expect(p.locator(".task")).to_have_count(2)
+    click("[data-nav=Insights]")
+    click("[data-nav=Tasks]")
+    expect(p.locator(".board")).to_be_visible()
+    expect(scope).to_have_value("0")
+    expect(search).to_have_value("DESIGN")
+    layout("List")
+    expect(p.get_by_label("Group", exact=True)).to_have_value("Assignee")
+    expect(p.get_by_label("Sort", exact=True)).to_have_value("Priority")
+    expect(p.locator(".task")).to_have_count(1)
+    reset()
+    expect(scope).to_have_value("")
+    expect(search).to_have_value("")
+    for group in ["None", "Project", "Priority", "Status", "Date"]:
+        p.get_by_label("Group", exact=True).select_option(group)
+        expect(p.locator(".task")).to_have_count(8)
+    filter_by("Assignee", "self")
+    expect(card(1)).to_be_visible()
+    expect(p.locator(".task")).to_have_count(1)
+    filter_by("Assignee", "sam")
+    filter_by("Status", "In progress")
+    filter_by("Priority", "Urgent")
+    click("[data-do=filter]")
+    p.locator(".filters").get_by_label("Date", exact=True).select_option("Custom range")
+    p.get_by_label("From", exact=True).fill(today)
+    p.get_by_label("Through", exact=True).fill(today)
+    p.get_by_label("Design", exact=True).check()
+    p.get_by_label("Draft", exact=True).check()
+    screenshot("tasks-filters")
+    click(".filters .primary")
+    expect(p.locator(".task")).to_have_count(1)
+    expect(card(0)).to_be_visible()
+    click("[data-do=daily]")
+    expect(p.locator(".progress")).to_contain_text("2 / 7")
+    screenshot("tasks-daily")
     p.set_viewport_size({"width": 375, "height": 812})
-    screenshot("today-narrow")
-    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    screenshot("tasks-daily-narrow")
+    p.keyboard.press("Escape")
+    expect(p.locator(".daily")).to_be_hidden()
     p.set_viewport_size({"width": 1280, "height": 840})
+    reset()
+    for date_filter, size in [
+        ("No date", 1),
+        ("Tomorrow", 1),
+        ("Overdue", 1),
+        ("Today", 4),
+        ("Upcoming", 2),
+    ]:
+        filter_by("Date", date_filter)
+        expect(p.locator(".task")).to_have_count(size)
+    reset()
+    filter_by("Priority", "None")
+    filter_by("Assignee", "unassigned")
+    expect(p.locator(".task")).to_have_count(4)
+    reset()
+    filter_by("Status", "Done")
+    expect(completed).to_be_checked()
+    expect(p.locator(".task")).to_have_count(2)
+    completed.uncheck()
+    expect(p.locator(".task")).to_have_count(8)
+
+    def lane(name):
+        return p.locator(f'[data-lane="{name}"]')
+
+    layout("Board")
+    card(1).drag_to(lane("In progress"), target_position={"x": 12, "y": 12})
+    expect(lane("In progress").locator('[data-task="1"]')).to_be_visible()
+    assert tasks[1]["in_progress"] and not tasks[1]["completed"]
+    card(1).drag_to(lane("Done"), target_position={"x": 12, "y": 12})
+    expect(card(1)).to_have_count(0)
+    assert not tasks[1]["in_progress"] and tasks[1]["completed"]
+    click(".reveal")
+    expect(lane("Done").locator(".task")).to_have_count(3)
+    status_menu = card(1).locator("select")
+    status_menu.focus()
+    expect(status_menu).to_have_value("Done")
+    status_menu.press("i")
+    expect(lane("In progress").locator('[data-task="1"]')).to_be_visible()
+    card(1).locator(".task-body").click()
+    expect(p.locator("dialog [name=status]")).to_have_value("In progress")
+    p.locator("dialog [name=status]").select_option("To do")
+    click("dialog .primary")
+    expect(lane("To do").locator('[data-task="1"]')).to_be_visible()
+    conflict = True
+    status_menu.select_option("Done")
+    expect(p.locator("#status")).to_contain_text("another device")
+    expect(status_menu).to_have_value("To do")
+    conflict = False
+    offline = True
+    status_menu.select_option("In progress")
+    expect(p.locator("#status")).to_contain_text("Connection")
+    expect(status_menu).to_have_value("To do")
+    offline = False
+    expect(p.locator("#status")).to_be_empty(timeout=7000)
+    reset()
+    layout("Calendar")
+    expect(p.locator(".weekday").first).to_have_text("Mon")
+    expect(day(0).locator("summary")).to_be_visible()
+    p.set_viewport_size({"width": 375, "height": 812})
+    day(0).locator(".day-count").click()
+    expect(p.locator("dialog .task")).to_have_count(4)
+    p.keyboard.press("Escape")
+    p.set_viewport_size({"width": 1280, "height": 840})
+    day(0).locator("summary").click()
+    expect(day(0).locator(".calendar-task").last).to_be_visible()
+    click("[aria-label='Previous period']")
+    expect(p.locator(".calendar-nav h2")).not_to_have_text(
+        datetime.fromisoformat(today).strftime("%B %Y")
+    )
+    click("[aria-label='Next period']")
+    p.get_by_role("button", name="Today", exact=True).click()
+    p.get_by_role("button", name="Week", exact=True).click()
+    expect(p.locator(".day")).to_have_count(7)
+    click("[data-do=drawer]")
+    screenshot("tasks-week")
+    expect(day(0).locator(".calendar-task")).to_have_count(4)
+    p.set_viewport_size({"width": 375, "height": 812})
+    screenshot("tasks-week-narrow")
+    p.set_viewport_size({"width": 1280, "height": 840})
+    p.locator(".undated button").drag_to(day(0))
+    expect(day(0).locator('[data-id="8"]')).to_be_visible()
+    assert tasks[8]["scheduled_on"] == today
+    p.get_by_role("button", name="Month", exact=True).click()
+    day(0).locator("summary").click()
+    target_offset = 1 if day(3).count() else -1
+    day(0).scroll_into_view_if_needed()
+    day(0).locator('[data-id="0"]').drag_to(
+        day(target_offset), target_position={"x": 12, "y": 12}
+    )
+    expect(day(target_offset).locator('[data-id="0"]')).to_be_visible()
+    assert (
+        tasks[0]["due_on"] == on_day(2)
+        and tasks[0]["reminder_at"] == "2027-01-24T15:00:00Z"
+    )
+    if not day(3).count():
+        # Simulate a nearer deadline when the current month ends this week.
+        tasks[0]["due_on"] = tasks[0]["scheduled_on"]
+        p.evaluate("window.dispatchEvent(new Event('online'))")
+        expect(day(target_offset).locator('[data-id="0"] small')).to_have_count(0)
+    before = calls.count(("PUT", "/tasks/0"))
+    day(target_offset).locator('[data-id="0"]').drag_to(
+        day(3) if day(3).count() else day(target_offset + 1),
+        target_position={"x": 12, "y": 12},
+    )
+    expect(p.locator(".error")).to_contain_text("deadline")
+    assert before == calls.count(("PUT", "/tasks/0"))
+    p.keyboard.press("Escape")
+    day(target_offset).locator('[data-id="0"]').click()
+    expect(p.locator("dialog [name=scheduled_on]")).to_have_value(on_day(target_offset))
+    p.keyboard.press("Escape")
+    scope.select_option("2")
+    day(0).locator(".day-number").click()
+    expect(p.locator("dialog [name=project_id]")).to_have_value("2")
+    expect(p.locator("dialog [name=scheduled_on]")).to_have_value(today)
+    p.locator("dialog [name=title]").fill("Calendar appointment")
+    click("dialog .primary")
+    expect(day(0).get_by_text("Calendar appointment")).to_be_visible()
+    assert tasks[-1]["project_id"] == "2" and tasks[-1]["scheduled_on"] == today
+    reset()
+
+    p.emulate_media(color_scheme="light", reduced_motion="reduce")
+    # Reopen drafts from each old page under another active scope.
+    old = {
+        "Today": ("", today),
+        "Inbox": ("", ""),
+        "Upcoming": ("", on_day(1)),
+        "0": ("0", ""),
+    }
+    p.evaluate(
+        """keys => keys.forEach(key=>localStorage.setItem('lumina.draft.me.quick.'+key, JSON.stringify('Legacy '+key)))""",
+        list(old),
+    )
+    profile["week_start"] = 0
+    p.reload()
+    expect(p.locator(".recovery button")).to_have_count(4)
+    scope.select_option("1")
+    layout("Calendar")
+    expect(p.locator(".weekday").first).to_have_text("Sun")
+    for name, (project, scheduled) in old.items():
+        label = "Studio" if project else name
+        p.get_by_text("Recover · " + label, exact=True).click()
+        expect(p.locator("dialog [name=title]")).to_have_value("Legacy " + name)
+        expect(p.locator("dialog [name=project_id]")).to_have_value(project)
+        expect(p.locator("dialog [name=scheduled_on]")).to_have_value(scheduled)
+        p.keyboard.press("Escape")
+    p.get_by_text("Recover · Inbox", exact=True).click()
+    click("dialog .primary")
+    expect(p.locator(".recovery button")).to_have_count(3)
+    assert not tasks[-1]["project_id"] and not tasks[-1]["scheduled_on"]
+    profile["week_start"] = 1
+    reset()
+    p.locator("#quick-title").fill("Personal note")
+    scope.select_option("0")
+    expect(p.locator("#quick-title")).to_have_value("")
+    p.locator("#quick-title").fill("Studio note")
+    scope.select_option("personal")
+    expect(p.locator("#quick-title")).to_have_value("Personal note")
+    reset()
     p.locator("#quick-add input").fill("Send the outline")
     p.locator("#quick-add input").press("Enter")
     expect(p.get_by_text("Send the outline")).to_be_visible()
+    completed.check()
     click(".complete")
     expect(p.locator(".done")).to_have_count(3)
     p.keyboard.press("c")
@@ -331,6 +642,7 @@ with sync_playwright() as pw:
     p.locator("dialog input").first.check()
     click("dialog .primary")
     expect(p.locator(".done")).to_have_count(4)
+    click("[data-do=daily]")
     fail_start = True
     click("[data-do=start]")
     expect(p.locator("#status")).to_contain_text("Connection unavailable")
@@ -364,12 +676,46 @@ with sync_playwright() as pw:
     journal.check_editor(p, click, screenshot, globals())
     click("[data-nav=Insights]")
     expect(p.get_by_text("Last 30 days")).to_be_visible()
-    click("[data-do=new-project]")
+    click("[data-nav=Tasks]")
+    click(".profile")
+    p.get_by_text("Accept invitation", exact=True).click()
+    p.locator("dialog [name=token]").fill("invite-studio")
+    click("dialog .primary")
+    expect(scope).to_have_value("0")
+    expect(p.locator("#quick-title")).to_have_value("Studio note")
+    scope.select_option("create")
     p.locator("dialog [name=name]").fill("The new team")
     click("dialog .primary")
-    expect(p.locator(".page-head h1")).to_have_text("The new team")
+    expect(scope).to_have_value("new")
     expect(p.locator(".empty")).to_be_visible()
+
+    def manage(action):
+        click("[data-do=project]")
+        p.locator("dialog").get_by_text(action, exact=True).click()
+
+    manage("Edit project")
+    p.locator("dialog [name=name]").fill("Editorial team")
+    click("dialog .primary")
+    expect(scope.locator("option:checked")).to_have_text("Editorial team")
+    manage("Invite a member")
+    p.locator("dialog [name=email]").fill("sam@lumina.test")
+    click("dialog .primary")
+    expect(p.locator("dialog")).to_have_count(0)
+    manage("Sent invitations")
+    expect(p.locator("dialog")).to_contain_text("sam@lumina.test")
+    p.get_by_text("Revoke", exact=True).click()
+    click("dialog .primary")
+    expect(p.locator("dialog")).to_have_count(0)
+    assert not invitations
+    manage("Members (2)")
+    p.get_by_text("Transfer ownership", exact=True).click()
+    expect(p.locator("dialog")).to_contain_text("Sam Field")
+    p.keyboard.press("Escape")
     p.keyboard.press("c")
+    expect(p.locator("dialog [name=project_id]")).to_have_value("")
+    expect(p.locator("dialog [name=scheduled_on]")).to_have_value("")
+    p.keyboard.press("Escape")
+    click("[data-do=create]")
     p.locator("dialog [name=title]").fill("Shared task")
     click("dialog summary")
     expect(p.locator("dialog [name=project_id]")).to_have_value("new")
@@ -431,6 +777,26 @@ with sync_playwright() as pw:
         "Transfer ownership of your shared projects first."
     )
     assert signed and not p.locator(".reload").count()
+    p.keyboard.press("Escape")
+    manage("Delete project")
+    click("dialog .primary")
+    expect(scope).to_have_value("")
+    expect(p.locator("#quick-title")).to_have_value("")
+    expect(p.get_by_text("Shared task", exact=True)).to_have_count(0)
+    # Lose access while composing. A stale request must never target Personal.
+    scope.select_option("2")
+    click("[data-do=create]")
+    p.locator("dialog [name=title]").fill("Only for Writing")
+    projects.pop()
+    p.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(scope).to_have_value("")
+    before = calls.count(("POST", "/tasks"))
+    click("dialog .primary")
+    expect(p.locator(".error")).to_contain_text("Project unavailable")
+    assert calls.count(("POST", "/tasks")) == before
+    p.keyboard.press("Escape")
+    click("[data-do=create]")
+    expect(p.locator("dialog [name=title]")).to_have_value("")
     p.keyboard.press("Escape")
     click(".profile")
     p.get_by_text("Sign out", exact=True).click()

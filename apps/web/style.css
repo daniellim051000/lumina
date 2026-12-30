@@ -142,7 +142,6 @@ button:active {
 .capture,
 .quiet,
 .primary,
-.tool,
 .add-inline,
 .round-tool,
 .search-tool,
@@ -204,18 +203,11 @@ nav button.selected,
 }
 nav button:hover,
 .quiet:hover,
-.tool:hover,
 .round-tool:hover,
 .profile:hover,
 .task:hover,
 .scores button:hover {
   background: var(--selected);
-}
-.project-head {
-  margin: 30px 10px 8px 13px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
 }
 .eyebrow,
 .dateline,
@@ -225,8 +217,6 @@ nav button:hover,
   text-transform: uppercase;
   font-weight: 700;
 }
-.project-head button,
-.tool,
 .round-tool {
   display: grid;
   place-items: center;
@@ -235,21 +225,16 @@ nav button:hover,
   border-radius: 6px;
   color: var(--muted);
 }
-.project-head,
 .eyebrow,
 .dateline {
   color: var(--muted);
 }
-.project-dot,
 .scope i {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   display: inline-block;
   flex-shrink: 0;
-}
-.project-dot {
-  margin: 0 5px;
 }
 .side-bottom {
   margin-top: auto;
@@ -695,9 +680,6 @@ lumina-timer {
   grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
   gap: 36px;
 }
-.list-layout {
-  max-width: 830px;
-}
 .history {
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
@@ -871,8 +853,7 @@ lumina-timer {
   padding-top: 18px;
   font-size: 12px;
 }
-form label,
-#search-wrap label {
+form label {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -988,6 +969,7 @@ textarea {
   display: none;
 }
 #status {
+  pointer-events: none;
   position: fixed;
   bottom: 18px;
   left: 50%;
@@ -1001,9 +983,6 @@ textarea {
   padding: 10px 16px;
   color: var(--ink);
   font-size: 13px;
-}
-#search-wrap {
-  margin-bottom: 18px;
 }
 @media (min-width: 1550px) {
   .shell {

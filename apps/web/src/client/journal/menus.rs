@@ -221,7 +221,7 @@ impl Book {
                 _ => {
                     button(&p, "turn", "Turn into…");
                     if b.kind == "todo" && !b.text().trim().is_empty() && self.selected.len() == 1 {
-                        button(&p, "inbox", "Create task in Inbox");
+                        button(&p, "inbox", "Create task");
                     }
                 }
             }

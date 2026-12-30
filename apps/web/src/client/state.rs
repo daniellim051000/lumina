@@ -3,7 +3,7 @@ use super::{
     auth, focus,
     forms::Panel,
 };
-use crate::model::Snapshot;
+use crate::model::{Snapshot, TaskView};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use futures::lock::Mutex;
@@ -34,8 +34,9 @@ pub struct Links {
 pub struct Client {
     pub data: RwSignal<Snapshot>,
     pub page: RwSignal<String>,
-    pub query: RwSignal<String>,
-    pub searching: RwSignal<bool>,
+    pub view: RwSignal<TaskView>,
+    pub tools: RwSignal<bool>,
+    pub dragging: StoredValue<Option<Task>>,
     pub auth_page: RwSignal<String>,
     pub links: StoredValue<Links>,
     pub status: RwSignal<String>,
@@ -60,9 +61,10 @@ impl Client {
     pub fn new() -> Self {
         Self {
             data: RwSignal::new(Snapshot::default()),
-            page: RwSignal::new("Today".to_string()),
-            query: RwSignal::new(String::new()),
-            searching: RwSignal::new(false),
+            page: RwSignal::new("Tasks".to_string()),
+            view: RwSignal::new(TaskView::default()),
+            tools: RwSignal::new(false),
+            dragging: StoredValue::new(None),
             auth_page: RwSignal::new("login".to_string()),
             links: StoredValue::new(Links::default()),
             status: RwSignal::new(String::new()),
@@ -123,8 +125,15 @@ impl Client {
             return;
         }
         self.page.set(page.to_owned());
-        self.query.set(String::new());
-        self.searching.set(false);
+    }
+    pub fn select_project(self, id: &str) {
+        if self
+            .data
+            .with_untracked(|d| d.projects.iter().any(|p| p.id == id))
+        {
+            self.view.update(|v| v.scope = id.to_owned());
+        }
+        self.navigate("Tasks")
     }
     pub fn sign_out(self) {
         self.journal.set_value(Default::default());
@@ -150,7 +159,10 @@ impl Client {
         self.completed.set_value(None);
         self.seconds.set(None);
         self.busy.set(false);
-        self.navigate("Today");
+        self.view.set(TaskView::default());
+        self.tools.set(false);
+        self.dragging.set_value(None);
+        self.navigate("Tasks");
         self.auth_page.set("login".to_string());
         self.data.set(Snapshot {
             ready: true,
@@ -166,7 +178,14 @@ impl Client {
         if self.panel.with_untracked(Option::is_some) {
             self.error.set(Some(e))
         } else {
-            self.status.set(e.message)
+            if e.version_conflict || matches!(e.status, 403 | 404) {
+                self.schedule_sync();
+            }
+            self.notify(if e.version_conflict {
+                "Task changed on another device. Refreshing tasks…".into()
+            } else {
+                e.message
+            })
         }
     }
     // Serialize a user's submission and isolate late results from dismissed editors.
@@ -278,14 +297,17 @@ impl Client {
             s.remaining_seconds = s.duration_seconds
         }
         let first = self.profile().is_none();
-        let page = self.page.get_untracked();
-        if !matches!(
-            page.as_str(),
-            "Today" | "Journal" | "Inbox" | "Focus" | "Upcoming" | "Insights"
-        ) && !projects.items.iter().any(|p| p.id == page)
+        if let Some(id) = self.view.with_untracked(TaskView::project)
+            && !projects.items.iter().any(|p| p.id == id)
         {
-            self.navigate("Today")
+            self.view.update(|v| v.scope.clear());
+            self.notify("Project unavailable. Showing all projects.");
         }
+        tasks.retain(|t| {
+            t.project_id
+                .as_ref()
+                .is_none_or(|id| projects.items.iter().any(|p| &p.id == id))
+        });
         let next = Snapshot {
             ready: true,
             profile: Some(profile.clone()),

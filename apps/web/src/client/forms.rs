@@ -23,8 +23,11 @@ pub enum Panel {
     Feedback,
     DeleteAccount,
     Task(Option<String>, Option<String>),
+    Compose(tasks::Compose),
     Comments(String),
     Bulk,
+    Filters,
+    Day(chrono::NaiveDate),
     Project(Option<String>),
     Manage(String),
     Invite(String),
@@ -188,8 +191,11 @@ pub fn Dialog(c: Client) -> impl IntoView {
     move || {
         c.panel.get().map(|panel| {
             let (title, body) = match panel.clone() {
-                Panel::Task(id, parent) => tasks::editor(c, id, parent),
+                Panel::Task(id, parent) => tasks::editor(c, id, parent, None),
+                Panel::Compose(seed) => tasks::editor(c, None, None, Some(seed)),
                 Panel::Bulk => tasks::bulk(c),
+                Panel::Day(day) => super::workspace::day_tasks(c, day),
+                Panel::Filters => super::workspace::filters(c),
                 Panel::Comments(id) => tasks::comments(c, id),
                 Panel::Setup => focus::setup(c),
                 Panel::Presets => focus::presets(c),

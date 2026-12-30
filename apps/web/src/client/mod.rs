@@ -9,6 +9,7 @@ mod planner;
 mod projects;
 mod state;
 mod tasks;
+mod workspace;
 
 use forms::Panel;
 use icon::icon;
@@ -27,20 +28,14 @@ fn search(c: Client) {
         journal::search(c);
         return;
     }
-    if matches!(c.page.get_untracked().as_str(), "Focus" | "Insights") {
-        c.navigate("Today")
+    if c.page.get_untracked() != "Tasks" {
+        c.navigate("Tasks")
     }
-    let show = !c.searching.get_untracked();
-    c.searching.set(show);
-    if show {
-        request_animation_frame(move || {
-            if let Some(input) = document().get_element_by_id("search") {
-                let _ = input.unchecked_into::<web_sys::HtmlInputElement>().focus();
-            }
-        })
-    } else {
-        c.query.set(String::new())
-    }
+    request_animation_frame(move || {
+        if let Some(input) = document().get_element_by_id("search") {
+            let _ = input.unchecked_into::<web_sys::HtmlInputElement>().focus();
+        }
+    })
 }
 fn shortcuts(c: Client, event: web_sys::KeyboardEvent) {
     if c.profile().is_none()
@@ -53,8 +48,18 @@ fn shortcuts(c: Client, event: web_sys::KeyboardEvent) {
     }
     if event.key() == "Escape" {
         menu(false);
-        if c.searching.get_untracked() {
-            search(c)
+        if c.page.get_untracked() == "Tasks" {
+            if c.tools.get_untracked() {
+                c.tools.set(false)
+            } else if document()
+                .active_element()
+                .is_some_and(|el| el.id() == "search")
+            {
+                c.view.update(|v| v.search.clear());
+                if let Some(el) = document().active_element() {
+                    let _ = el.unchecked_into::<web_sys::HtmlInputElement>().blur();
+                }
+            }
         }
         return;
     }
@@ -87,7 +92,7 @@ pub fn App() -> impl IntoView {
     provide_context(c);
     let data = c.data;
     let page = c.page;
-    let query = c.query;
+
     let auth_page = c.auth_page;
     let base = api::BASE.trim_end_matches('/');
     auth::read_link(c);
@@ -140,14 +145,14 @@ pub fn App() -> impl IntoView {
                 }
                     .into_any()
             } else if let Some(user) = s.profile.clone() {
-                let project = s.projects.iter().find(|p| p.id == page.get()).cloned();
+
                 let initials = user
                     .name
                     .split_whitespace()
                     .take(2)
                     .filter_map(|s| s.chars().next())
                     .collect::<String>();
-                let title = project.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| page.get());
+                let title = page.get();
                 view! {
                     <div class="shell">
                         <aside id="sidebar">
@@ -165,7 +170,7 @@ pub fn App() -> impl IntoView {
                                 <kbd>"C"</kbd>
                             </button>
                             <nav aria-label="Workspace">
-                                {["Today", "Inbox", "Upcoming", "Focus", "Journal", "Insights"]
+                                {["Tasks", "Focus", "Journal", "Insights"]
                                     .into_iter()
                                     .map(|n| {
                                         view! {
@@ -176,37 +181,6 @@ pub fn App() -> impl IntoView {
                                             >
                                                 {icon(n)}
                                                 <span>{n}</span>
-                                            </button>
-                                        }
-                                    })
-                                    .collect_view()}
-                            </nav>
-                            <div class="project-head">
-                                <span class="eyebrow">"Projects"</span>
-                                <button
-                                    data-do="new-project"
-                                    on:click=move |_| c.open(Panel::Project(None))
-                                    aria-label="Create project"
-                                >
-                                    {icon("plus")}
-                                </button>
-                            </div>
-                            <nav aria-label="Projects">
-                                {s
-                                    .projects
-                                    .iter()
-                                    .map(|p| {
-                                        view! {
-                                            <button
-                                                class:selected=page.get() == p.id
-                                                data-nav=p.id.clone()
-                                                on:click={
-                                                    let id = p.id.clone();
-                                                    move |_| c.navigate(&id)
-                                                }
-                                            >
-                                                <i class="project-dot" style:background=p.color.clone()></i>
-                                                <span>{p.name.clone()}</span>
                                             </button>
                                         }
                                     })
@@ -269,45 +243,18 @@ pub fn App() -> impl IntoView {
                                     <kbd>"/"</kbd>
                                 </button>
                             </header>
-                            <div class="content">
-                                <div id="search-wrap" hidden=move || !c.searching.get()>
-                                    <label>
-                                        "Search all tasks"
-                                        <input
-                                            autocomplete="off"
-                                            type="search"
-                                            id="search"
-                                            prop:value=move || query.get()
-                                            on:input=move |e| query.set(event_target_value(&e))
-                                        />
-                                    </label>
-                                </div>
+                            <div class="content" class:task-space=title=="Tasks">
                                 <div class="page-head">
                                     <div>
                                         <div class="dateline">
                                             <span class="date-rule"></span>
                                             {s.date_label.clone()}
                                         </div>
-                                        <h1>{title}</h1>
+                                        <h1>{title.clone()}</h1>
                                     </div>
-                                    {if let Some(p) = project {
-                                        view! {
-                                            <button
-                                                class="quiet"
-                                                data-do="project"
-                                                data-id=p.id.clone()
-                                                on:click=move |_| c.open(Panel::Manage(p.id.clone()))
-                                            >
-                                                {icon("settings")}
-                                                "Manage project"
-                                            </button>
-                                        }
-                                            .into_any()
-                                    } else {
-                                        ().into_any()
-                                    }}
+                                    {(title=="Tasks").then(||workspace::actions(c))}
                                 </div>
-                                {planner::body(&s, &page.get(), query)}
+                                {planner::body(&s,&page.get())}
                             </div>
                         </main>
                     </div>
