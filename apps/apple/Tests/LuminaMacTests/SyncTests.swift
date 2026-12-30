@@ -66,6 +66,29 @@ private final class TestTransport: URLProtocol {
             if available { sendBurst() } else { disconnect() }
             return
         }
+        if url.path == "/api/v1/tasks/returned" {
+            XCTAssertEqual(request.httpMethod, "PUT")
+            var data = request.httpBody
+            if let stream = request.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                var buffer = [UInt8](repeating: 0, count: 2048)
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                if count > 0 { data = Data(buffer.prefix(count)) }
+            }
+            let input = data.flatMap { try? JSONDecoder().decode(TaskInput.self, from: $0) }
+            XCTAssertEqual(input?.version, 3)
+            XCTAssertEqual(input?.in_progress, true)
+            XCTAssertEqual(input?.completed, false)
+            XCTAssertEqual(input?.scheduled_on, "2026-12-29")
+            XCTAssertEqual(input?.due_on, "2026-12-30")
+            XCTAssertEqual(input?.reminder_at, "2026-12-28T00:00:00Z")
+            let response = HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"code":"conflict","message":"Changed"}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         if url.path == "/api/v1/me/email" {
             XCTAssertEqual(request.httpMethod, "POST")
             XCTAssertEqual(request.value(forHTTPHeaderField: "X-Lumina"), "1")
@@ -82,7 +105,8 @@ private final class TestTransport: URLProtocol {
             XCTAssertTrue(body?.password.isEmpty == false)
             let response = HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(#"{"code":"unauthenticated","message":"Unauthorized"}"#.utf8))
+            client?.urlProtocol(
+                self, didLoad: Data(#"{"code":"unauthenticated","message":"Unauthorized"}"#.utf8))
             client?.urlProtocolDidFinishLoading(self)
             return
         }
@@ -108,7 +132,8 @@ private final class TestTransport: URLProtocol {
                 body =
                     #"{"items":[{"id":"returned","created_by":"fixture-sync","completed":false,"title":"Book tickets","notes":"travel","labels":["weekend"],"priority":1,"recurrence":"none","version":3}],"next_cursor":null}"#
             }
-        case "/api/v1/journal/pages", "/api/v1/journal/templates", "/api/v1/focus/history": body = #"{"items":[]}"#
+        case "/api/v1/journal/pages", "/api/v1/journal/templates", "/api/v1/focus/history":
+            body = #"{"items":[]}"#
         default:
             XCTFail("Unexpected operation")
             return
@@ -176,7 +201,7 @@ private final class TestTransport: URLProtocol {
         s.panel = .task(s.tasks.first)
         let draft = "Unsent task edits"
         s.saveDraft("task", draft)
-        s.search = "travel"
+        s.workspace.search = "travel"
         s.previewingTheme = true
         s.theme = "light"
         let first = try XCTUnwrap(probe.active(59165))
@@ -184,7 +209,7 @@ private final class TestTransport: URLProtocol {
         try await waitFor { s.revision == 2 }
         XCTAssertEqual(s.draft("task", as: String.self), draft)
         XCTAssertEqual(s.panel?.id, "taskreturned")
-        XCTAssertEqual(s.search, "travel")
+        XCTAssertEqual(s.workspace.search, "travel")
         XCTAssertEqual(s.theme, "light")
         first.disconnect()
         try await waitFor { s.revision >= 3 }
@@ -193,6 +218,8 @@ private final class TestTransport: URLProtocol {
         s.api = service(59167)
         try await waitFor { probe.active(59165) == nil && s.revision >= 4 }
         XCTAssertNil(s.panel)
+        XCTAssertEqual(s.workspace.search, "")
+        XCTAssertEqual(s.workspace.layout, .list)
         XCTAssertEqual(probe.count(59167), 1)
         s.api.token = nil
         try await waitFor { probe.active(59167) == nil }
@@ -257,6 +284,33 @@ private final class TestTransport: URLProtocol {
         XCTAssertEqual(s.draft("journal.new", as: EntryInput.self), draft)
     }
 
+    func testScheduleConflictRefreshAndOfflineMove() async throws {
+        let s = Store()
+        let defaults = UserDefaults.standard
+        let theme = defaults.string(forKey: "appearance")
+        let id = defaults.string(forKey: "signedInID")
+        defer {
+            defaults.set(theme, forKey: "appearance")
+            defaults.set(id, forKey: "signedInID")
+        }
+        s.api = service(59170)
+        await s.refresh()
+        s.tasks[0].due_on = "2026-12-30"
+        s.tasks[0].reminder_at = "2026-12-28T00:00:00Z"
+        s.tasks[0].in_progress = true
+        s.schedule(s.tasks[0], on: "2026-12-29")
+        try await waitFor { !s.busy }
+        XCTAssertEqual(s.revision, 2)
+        XCTAssertFalse(s.error.isEmpty)
+        XCTAssertNil(s.tasks.first?.scheduled_on)
+        let latest = try XCTUnwrap(s.tasks.first)
+        s.api = service(59164)
+        s.move(latest, to: .done)
+        try await waitFor { !s.busy }
+        XCTAssertFalse(s.error.isEmpty)
+        XCTAssertEqual(s.tasks, [latest])
+    }
+
     func testDeviceProfilePaginationAndOfflineRetention() async throws {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.protocolClasses = [TestTransport.self]
@@ -270,7 +324,8 @@ private final class TestTransport: URLProtocol {
             defaults.set(oldID, forKey: "signedInID")
         }
         store.api = API(base: URL(string: "http://localhost:59163/api/v1")!, session: session)
-        let result = try await store.api.deviceLogin(.init(email: "demo@lumina.test", password: UUID().uuidString))
+        let result = try await store.api.deviceLogin(
+            .init(email: "demo@lumina.test", password: UUID().uuidString))
         store.api.token = result.bearer
         await store.refresh()
         XCTAssertTrue(store.loaded)
@@ -278,8 +333,8 @@ private final class TestTransport: URLProtocol {
         XCTAssertEqual(store.tasks.count, 1)
         XCTAssertEqual(store.invitesLeft, 4)
         XCTAssertEqual(store.preset?.work_seconds, 1500)
-        store.navigate("Inbox")
-        store.search = "WEEKEND"
+        store.workspace.scope = .personal
+        store.workspace.search = "WEEKEND"
         XCTAssertEqual(store.visible.first?.title, "Book tickets")
         store.previewingTheme = true
         store.theme = "light"

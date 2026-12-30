@@ -41,6 +41,15 @@ import XCTest
                     project_id: ["studio", "studio", nil, "house", "reading", "studio", nil][index],
                     recurrence: "none", scheduled_on: s.today, title: title, version: 1))
         }
+        s.projects[0].members = [.init(id: "fixture", name: "Avery Lin"), .init(id: "maya", name: "Maya Chen")]
+        s.tasks[0].assignee_id = "maya"
+        s.tasks[1].assignee_id = "fixture"
+        s.tasks[0].in_progress = true
+        s.tasks[0].due_on = s.tomorrow
+        s.tasks[1].scheduled_on = s.dayString(s.calendar.date(byAdding: .day, value: -1, to: s.now)!)
+        s.tasks[2].in_progress = true
+        s.tasks[3].scheduled_on = s.tomorrow
+        s.tasks[4].scheduled_on = nil
         s.days = [.init(completed: 2, date: s.today, focus_seconds: 1500, mood: 7, sessions: 1)]
         s.focus = Focus(
             cycle: 1, server_time: "2026-10-01T06:00:00Z",
@@ -162,7 +171,9 @@ import XCTest
     func testPriorities() {
         let s = fixture()
         for (index, priority) in [2, 1, 0, 4, 3, 1, 1].enumerated() { s.tasks[index].priority = priority }
-        XCTAssertEqual(s.visible.map(\.id), ["1", "5", "6", "0", "4", "3", "2"])
+        s.workspace.sort = .priority
+        s.workspace.filters.showCompleted = true
+        XCTAssertEqual(s.visible.map(\.id), ["6", "1", "5", "0", "4", "3", "2"])
         XCTAssertEqual(TaskPriority.allCases.map(\.tone), ["coral", "amber", "iris", "muted"])
         XCTAssertEqual(TaskPriority.allCases.map(\.label), ["Urgent", "High", "Medium", "Low"])
     }
@@ -196,6 +207,10 @@ import XCTest
             AnyView(TaskEditor(original: nil)), AnyView(JournalWorkspace(book: store.journal)),
             AnyView(AccountView()),
             AnyView(ProjectEditor(project: store.projects.first)), AnyView(PresetsView()),
+            AnyView(TaskFilterPanel()),
+            AnyView(
+                TaskEditor(
+                    original: nil, seed: TaskSeed(.capture("Send notes", project: "studio", day: store.today)))),
         ]
         for (index, view) in views.enumerated() {
             let host = NSHostingView(rootView: view.environment(store).frame(width: 540, height: 570))
@@ -355,11 +370,38 @@ import XCTest
         _ = NSApplication.shared
         let dir = ProcessInfo.processInfo.environment["LUMINA_REVIEW"]
         for mode in ["light", "dark"] {
-            for page in ["Today", "Login", "Narrow", "Offline", "Focus", "Journal", "Insights", "Completed"] {
+            for page in [
+                "List", "Daily", "Board", "BoardOpen", "BoardNarrow", "Calendar", "Week", "CalendarNarrow",
+                "Login", "Narrow", "Offline", "Focus", "Journal", "Insights", "Completed",
+            ] {
                 let s = fixture()
                 s.theme = mode
                 if page == "Journal" { journalFixture(s, mode: mode) }
                 if page == "Login" { s.user = nil }
+                if page == "Daily" { s.workspace.daily = true }
+                if page.hasPrefix("Board") { s.workspace.layout = .board }
+                if page == "Board" || page == "Completed" { s.workspace.filters.showCompleted = true }
+                if page.hasPrefix("Calendar") || page == "Week" {
+                    s.workspace.layout = .calendar
+                    s.workspace.week = page == "Week"
+                    s.workspace.filters.showCompleted = true
+                    s.workspace.drawer = true
+                    let month = try XCTUnwrap(s.calendar.dateInterval(of: .month, for: s.now))
+                    for (offset, title) in [
+                        (1, "Team breakfast"), (3, "Review wireframes"), (7, "Studio visit"),
+                        (8, "Check proofs"), (8, "Print postcards"), (10, "Walk the coast"),
+                        (14, "Book club"), (16, "Record interview"), (18, "Send photos"),
+                        (21, "Collect keys"), (22, "Test the prototype"), (25, "Call Maya"),
+                    ] {
+                        let date = try XCTUnwrap(
+                            s.calendar.date(byAdding: .day, value: offset, to: month.start))
+                        s.tasks.append(
+                            .init(
+                                completed: offset.isMultiple(of: 3), created_by: "fixture", id: title,
+                                in_progress: offset.isMultiple(of: 2), labels: [], notes: "", priority: 0,
+                                recurrence: "none", scheduled_on: s.dayString(date), title: title, version: 1))
+                    }
+                }
                 if page == "Narrow" {
                     s.tasks[0].title = String(repeating: "Very long project title ", count: 8)
                 }
@@ -374,15 +416,8 @@ import XCTest
     }
     private func render(_ s: Store, mode: String, page: String, dir: String?) async throws {
         let size = NSSize(
-            width: ["Narrow", "Completed", "JournalNarrow"].contains(page) ? 590 : 1280, height: 840)
-        let view = Group {
-            if page == "Completed" {
-                TaskList(showDone: true).padding(24).frame(maxHeight: .infinity, alignment: .top)
-                    .foregroundStyle(Color.tone("ink")).background(Color.tone("canvas"))
-            } else {
-                Shell()
-            }
-        }.environment(s).environment(\.colorScheme, mode == "dark" ? .dark : .light)
+            width: page.hasSuffix("Narrow") || page == "Completed" ? 560 : 1280, height: 840)
+        let view = Shell().environment(s).environment(\.colorScheme, mode == "dark" ? .dark : .light)
             .frame(width: size.width, height: size.height)
         let host = NSHostingView(rootView: view)
         let window = NSWindow(

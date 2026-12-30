@@ -3,13 +3,13 @@ import SwiftUI
 import UserNotifications
 
 enum Panel: Identifiable {
-    case task(PlannerTask?)
+    case task(PlannerTask?, seed: TaskSeed? = nil)
     case account
     case project(Project?)
     case presets, invites, verify
     var id: String {
         switch self {
-        case .task(let t): return "task" + (t?.id ?? "")
+        case .task(let t, let seed): return "task" + (t?.id ?? seed?.key ?? "")
         case .project(let p): return "project" + (p?.id ?? "")
         case .account: return "account"
         case .presets: return "presets"
@@ -35,7 +35,7 @@ enum Panel: Identifiable {
     var journal = JournalBook()
     var history: [FocusSession] = []
     var focus: Focus?
-    var page = "Today"
+    var page = "Tasks"
     var panel: Panel?
     var error = ""
     var syncError = ""
@@ -49,7 +49,10 @@ enum Panel: Identifiable {
     var loading = true
     var busy = false
     var loaded = false
-    var search = ""
+    var workspace = TaskWorkspace()
+    var dayTick = Date()
+    var draftRevision = 0
+    var dragSession = UUID()
     var focusTask: String?
     var focusKind = "work"
     var pendingStart: FocusStart?
@@ -130,8 +133,10 @@ enum Panel: Identifiable {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(6))
                 guard let self, !Task.isCancelled, epoch == generation else { return }
+                let changedDay = dayString(dayTick) != dayString(now)
+                if changedDay { dayTick = now }
                 let stale = lastEvent.map { $0.duration(to: .now) > .seconds(35) } ?? true
-                if (stale || !syncError.isEmpty) && snapshot == nil && debounce == nil && !busy {
+                if (changedDay || stale || !syncError.isEmpty) && snapshot == nil && debounce == nil && !busy {
                     requestRefresh()
                 }
             }
@@ -180,7 +185,10 @@ enum Panel: Identifiable {
     }
     var now: Date { Date() }
     var zone: TimeZone { TimeZone(identifier: user?.timezone ?? "") ?? .current }
-    var today: String { dayString(now) }
+    var today: String {
+        _ = dayTick
+        return dayString(now)
+    }
     func dayString(_ date: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -188,7 +196,7 @@ enum Panel: Identifiable {
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: date)
     }
-    var project: Project? { projects.first { $0.id == page } }
+    var project: Project? { projects.first { $0.id == workspace.scope.id } }
     var live: FocusSession? { focus?.session.flatMap { ["active", "paused"].contains($0.status) ? $0 : nil } }
     var preset: FocusPreset? {
         guard let settings = focus?.settings, settings.presets.indices.contains(settings.selected) else {
@@ -277,14 +285,15 @@ enum Panel: Identifiable {
         focusTask = nil
         pendingStart = nil
         panel = nil
-        page = "Today"
+        page = "Tasks"
         auth = "Sign in"
         pendingInvitation = ""
         code = ""
         error = ""
         syncError = ""
         notice = ""
-        search = ""
+        workspace = TaskWorkspace()
+        dragSession = UUID()
         loaded = false
         if Bundle.main.bundleURL.pathExtension == "app" {
             UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
@@ -302,6 +311,7 @@ enum Panel: Identifiable {
         let generation = epoch
         Task {
             defer { busy = false }
+            guard epoch == generation else { return }
             do {
                 try await work()
                 if epoch == generation { await refresh() }
@@ -320,7 +330,10 @@ enum Panel: Identifiable {
                 } else {
                     handle(error)
                 }
-                if refreshAgain && api.token != nil { await refresh() }
+                let status = (error as? ServiceError)?.status ?? 0
+                if (refreshAgain || [403, 404, 409].contains(status)) && api.token != nil {
+                    await refresh()
+                }
             }
         }
     }
@@ -369,8 +382,10 @@ enum Panel: Identifiable {
             tasks = ts
             days = ds.days
             history = hs
-            if live == nil && !tasks.contains(where: { $0.id == focusTask && !$0.completed }) { focusTask = nil }
-            if !sections.contains(where: { $0.0 == page }) && project == nil { navigate("Today") }
+            reconcileScope()
+            if live == nil && !tasks.contains(where: { $0.id == focusTask && !$0.completed }) {
+                focusTask = nil
+            }
             if let previous,
                 live == nil && previous.status == "active"
                     && (instant(previous.ends_at) ?? .distantFuture) <= Date().addingTimeInterval(clockOffset)
@@ -421,7 +436,8 @@ enum Panel: Identifiable {
         perform {
             let result: Focus
             if let live = self.live {
-                result = try await self.api.controlFocus(id: live.id, .init(action: action, version: live.version))
+                result = try await self.api.controlFocus(
+                    id: live.id, .init(action: action, version: live.version))
             } else {
                 if self.pendingStart?.task_id != self.focusTask || self.pendingStart?.kind != self.focusKind {
                     self.pendingStart = nil
@@ -472,44 +488,9 @@ enum Panel: Identifiable {
         alertsEnabled = true
         reminders = next
     }
-    var captureDay: String? {
-        if page == "Today" { return today }
-        guard page == "Upcoming" else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar.date(byAdding: .day, value: 1, to: Date()).map(dayString)
-    }
-    var visible: [PlannerTask] {
-        let items = visibleTasks(in: page, query: search)
-        guard page != "Upcoming" || !search.isEmpty else { return items }
-        return items.sorted { lhs, rhs in
-            (lhs.priority == 0 ? 5 : lhs.priority) < (rhs.priority == 0 ? 5 : rhs.priority)
-        }
-    }
-    var todayCount: Int { visibleTasks(in: "Today", query: "").filter { !$0.completed }.count }
-    func visibleTasks(in page: String, query search: String) -> [PlannerTask] {
-        let today = self.today
-        return tasks.filter { t in
-            let matches: Bool
-            switch page {
-            case "Today":
-                matches =
-                    t.completed
-                    ? instant(t.completed_at).map(dayString) == today
-                        || (t.completed_at == nil && t.scheduled_on == today)
-                    : (t.scheduled_on.map { $0 <= today } ?? false) || (t.due_on.map { $0 <= today } ?? false)
-            case "Upcoming": matches = !t.completed && ((t.scheduled_on ?? "") > today || (t.due_on ?? "") > today)
-            case "Inbox": matches = t.project_id == nil
-            default: matches = t.project_id == page
-            }
-            return matches
-                && (search.isEmpty
-                    || ([t.title, t.notes] + t.labels).joined(separator: " ").localizedCaseInsensitiveContains(
-                        search))
-        }
-    }
     func draft<T: Codable>(_ key: String, as: T.Type) -> T? {
-        guard let id = user?.id, let data = UserDefaults.standard.dictionary(forKey: "drafts." + id)?[key] as? Data
+        guard let id = user?.id,
+            let data = UserDefaults.standard.dictionary(forKey: "drafts." + id)?[key] as? Data
         else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
     }
@@ -519,11 +500,11 @@ enum Panel: Identifiable {
         var data = UserDefaults.standard.dictionary(forKey: name) ?? [:]
         data[key] = value.flatMap { try? JSONEncoder().encode($0) }
         UserDefaults.standard.set(data, forKey: name)
+        draftRevision += 1
     }
     func navigate(_ name: String) {
         if name != "Journal" { journal.focusMode = false }
         page = name
-        search = ""
     }
 }
 struct ServiceErrorLocal: LocalizedError {

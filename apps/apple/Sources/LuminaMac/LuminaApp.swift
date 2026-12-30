@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         ).disabled(store.user == nil || store.panel != nil)
                     }
                     Button("Preferences…") { store.panel = .account }.keyboardShortcut(",").disabled(
-                        store.user == nil)
+                        store.user == nil || store.panel != nil)
                 }
             }
         MenuBarExtra {
@@ -151,13 +151,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     func capture() {
+        guard store.panel == nil else { return }
         openWindow(id: "planner")
         NSApp.activate(ignoringOtherApps: true)
         store.panel = .task(nil)
     }
 }
 let sections = [
-    ("Today", "sun.max"), ("Inbox", "tray"), ("Upcoming", "calendar"), ("Focus", "timer"),
+    ("Tasks", "checklist"), ("Focus", "timer"),
     ("Journal", "book"),
     ("Insights", "chart.bar"),
 ]
@@ -196,22 +197,16 @@ struct Shell: View {
                             }
                             if s.page == "Journal" {
                                 JournalWorkspace(book: s.journal)
+                            } else if s.page == "Tasks" {
+                                TaskModule().id(s.dragSession)
                             } else {
                                 ScrollView {
                                     VStack(alignment: .leading, spacing: 26) {
                                         header
                                         if !s.loaded && s.syncError.isEmpty {
                                             ProgressView("Loading workspace")
-                                        } else if ["Focus", "Insights"].contains(s.page) {
-                                            ActivityView()
-                                        } else if g.size.width >= 1060 && s.page == "Today" {
-                                            HStack(alignment: .top, spacing: 32) {
-                                                TaskList()
-                                                Rail().frame(width: min(335, g.size.width * 0.26))
-                                            }
                                         } else {
-                                            TaskList()
-                                            if s.page == "Today" { Rail() }
+                                            ActivityView()
                                         }
                                     }.padding(.horizontal, g.size.width > 1050 ? 38 : 24).padding(
                                         .vertical, 34
@@ -228,7 +223,8 @@ struct Shell: View {
             .sheet(item: $s.panel) { panel in
                 VStack(spacing: 0) {
                     switch panel {
-                    case .task(let t): TaskEditor(original: t)
+                    case .task(let t, let seed):
+                        TaskEditor(original: t, seed: seed).environment(\.calendar, s.calendar)
                     case .account: AccountView()
                     case .verify: VerifyAddress()
                     case .project(let p): ProjectEditor(project: p)
@@ -250,11 +246,10 @@ struct Shell: View {
                 Kicker(s.now.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: s.zone)))
             }.foregroundStyle(Color.tone("muted"))
             HStack {
-                Text(s.project?.name ?? s.page).font(.system(size: 48, weight: .medium, design: .serif))
+                Text(s.page).font(.system(size: 48, weight: .medium, design: .serif))
                     .tracking(
                         -2)
                 Spacer()
-                if let p = s.project { Button("Manage project") { s.panel = .project(p) } }
             }
             Divider().padding(.top, 10)
         }
@@ -301,16 +296,6 @@ struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Kicker("Workspace").padding(.leading, 10).padding(.vertical, 14)
                     ForEach(sections, id: \.0) { item in nav(item.0, item.0, item.1) }
-                    HStack {
-                        Kicker("Projects")
-                        Spacer()
-                        Button {
-                            s.panel = .project(nil)
-                        } label: {
-                            Image(systemName: "plus")
-                        }.buttonStyle(.plain).help("Create project")
-                    }.padding(.horizontal, 10).padding(.top, 28).padding(.bottom, 8)
-                    ForEach(s.projects) { p in nav(p.id, p.name, "square.dashed", Color(hex: p.color)) }
                 }
             }.padding(.top, 14)
             Divider()
@@ -337,16 +322,15 @@ struct Sidebar: View {
             }.buttonStyle(.plain)
         }.padding(.horizontal, 15).background(Color.tone("sidebar"))
     }
-    func nav(_ id: String, _ title: String, _ icon: String, _ color: Color? = nil) -> some View {
+    func nav(_ id: String, _ title: String, _ icon: String) -> some View {
         Button {
             s.navigate(id)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon).frame(width: 18).foregroundStyle(
-                    color ?? (s.page == id ? Color.tone("accent") : .tone("muted")))
+                    s.page == id ? Color.tone("accent") : .tone("muted"))
                 Text(title).lineLimit(1).minimumScaleFactor(0.9).help(title)
                 Spacer(minLength: 0)
-                if id == "Today" { Text("\(s.todayCount)").font(.caption.monospacedDigit()) }
             }.padding(.horizontal, 11).frame(height: 36).background(
                 s.page == id ? Color.tone("selected") : .clear, in: RoundedRectangle(cornerRadius: 7))
         }.buttonStyle(.plain)

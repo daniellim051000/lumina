@@ -31,6 +31,12 @@ func tags(_ text: String) -> [String] {
 }
 struct TaskEditor: View {
     let original: PlannerTask?
+    var seed: TaskSeed?
+    @State private var quick = TaskSeed(.capture())
+    @State private var generation = -1
+    @State private var baseline: TaskInput?
+    @State private var initial: TaskInput?
+    @State private var discard = false
     @Environment(Store.self) var s
     @State var input = TaskInput(
         completed: false, labels: [], notes: "", priority: 0, recurrence: "none", title: "")
@@ -40,17 +46,83 @@ struct TaskEditor: View {
     @State var ready = false
     @FocusState var titleActive: Bool
     @State var confirm = false
-    var key: String { "task." + (original?.id ?? "new." + s.page) }
+    var key: String { original.map { "task." + $0.id } ?? seed?.key ?? quick.key }
+    var unavailable: Bool { !s.canAccess(input.project_id) }
+    var stale: Bool {
+        guard let original, ready else { return false }
+        return s.tasks.first { $0.id == original.id }?.version != input.version
+    }
+    var heading: String {
+        if original != nil { return "Task details" }
+        if seed?.recovered == true { return "Recover draft" }
+        return seed == nil ? "Quick capture" : "New task"
+    }
     var members: [Person] { s.projects.first { $0.id == input.project_id }?.members ?? [] }
+    var actions: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack {
+                if original != nil {
+                    Button("Delete", role: .destructive) { confirm = true }.disabled(
+                        stale || unavailable || s.busy)
+                    Button("Reload latest") {
+                        Task {
+                            await s.refresh()
+                            guard s.epoch == generation, s.syncError.isEmpty else { return }
+                            if let t = s.tasks.first(where: { $0.id == original?.id }) {
+                                baseline = t.input
+                                input = t.input
+                                s.error = ""
+                                labelText = input.labels.joined(separator: ", ")
+                            }
+                        }
+                    }
+                }
+                if original == nil {
+                    Button("Discard draft", role: .destructive) { discard = true }.disabled(s.busy)
+                }
+                Spacer()
+                Button("Save task") {
+                    let input = input
+                    s.perform {
+                        guard generation == s.epoch, s.canAccess(input.project_id) else {
+                            throw ServiceErrorLocal("This project is unavailable.")
+                        }
+                        let saved: PlannerTask
+                        if let t = original {
+                            saved = try await s.api.editTask(id: t.id, input)
+                        } else {
+                            saved = try await s.api.addTask(input)
+                        }
+                        guard s.epoch == generation else { return }
+                        s.acceptTask(saved)
+                        ready = false
+                        s.saveDraft(key, Optional<TaskInput>.none)
+                        s.panel = nil
+                    }
+                }.buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command).disabled(
+                    input.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || s.busy || unavailable
+                        || stale || input.pastDeadline || !ready)
+            }.padding(.horizontal, 20).padding(.vertical, 12)
+        }.background(Color.tone("canvas")).foregroundStyle(Color.tone("ink"))
+    }
     var body: some View {
-        EditorFrame(title: original == nil ? "Quick capture" : "Task details") {
+        EditorFrame(title: heading) {
+            if unavailable {
+                Text("This project is unavailable. Your draft stays on this Mac.").foregroundStyle(
+                    Color.tone("coral"))
+            } else if stale {
+                Text("This task changed or was removed. Copy any edits you need before reloading.")
+                    .foregroundStyle(Color.tone("coral"))
+            }
             Section {
                 TextField("Title", text: $input.title).focused($titleActive)
                 TextField("Notes", text: $input.notes, axis: .vertical).lineLimit(2...8)
                 Picker("Project", selection: $input.project_id) {
-                    Text("Personal").tag(String?.none)
+                    Text("Personal · Private").tag(String?.none)
+                    if unavailable { Text("Unavailable project").tag(input.project_id) }
                     ForEach(s.projects) { Text($0.name).tag(Optional($0.id)) }
-                }.disabled(original != nil).onChange(of: input.project_id) {
+                }.disabled(original != nil || unavailable).onChange(of: input.project_id) {
                     if ready && original == nil {
                         if !members.contains(where: { $0.id == input.assignee_id }) { input.assignee_id = nil }
                         if !s.tasks.contains(where: {
@@ -60,6 +132,9 @@ struct TaskEditor: View {
                         }
                     }
                 }
+                Picker("Status", selection: $input.status) {
+                    ForEach(TaskStatus.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
                 if input.project_id != nil {
                     Picker("Assigned to", selection: $input.assignee_id) {
                         Text("Unassigned").tag(String?.none)
@@ -87,6 +162,9 @@ struct TaskEditor: View {
             Section("Schedule") {
                 DateField(label: "Scheduled", value: $input.scheduled_on, zone: s.zone)
                 DateField(label: "Due", value: $input.due_on, zone: s.zone)
+                if input.pastDeadline {
+                    Text("Schedule on or before the due date.").foregroundStyle(Color.tone("coral"))
+                }
                 DateField(label: "Reminder", value: $input.reminder_at, zone: s.zone, time: true)
                 Picker("Repeat", selection: $input.recurrence) {
                     ForEach(["none", "daily", "weekly", "monthly"], id: \.self) { Text($0.capitalized) }
@@ -108,43 +186,24 @@ struct TaskEditor: View {
                                 if !comments.contains(where: { $0.id == c.id }) { comments.append(c) }
                                 comment = ""
                             }
-                        }.disabled(comment.isEmpty || s.busy)
+                        }.disabled(comment.isEmpty || s.busy || unavailable)
                     }
                 }
             }
-            HStack {
-                if original != nil {
-                    Button("Delete", role: .destructive) { confirm = true }
-                    Button("Reload latest") {
-                        Task {
-                            await s.refresh()
-                            if let t = s.tasks.first(where: { $0.id == original?.id }) {
-                                input = t.input
-                                labelText = input.labels.joined(separator: ", ")
-                            }
-                        }
-                    }
-                }
-                Spacer()
-                Button("Save task") {
-                    s.perform {
-                        if let t = original {
-                            _ = try await s.api.editTask(id: t.id, input)
-                        } else {
-                            _ = try await s.api.addTask(input)
-                        }
-                        s.saveDraft(key, Optional<TaskInput>.none)
-                        s.panel = nil
-                    }
-                }.keyboardShortcut(.return, modifiers: .command).disabled(
-                    input.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || s.busy)
+        }.safeAreaInset(edge: .bottom, spacing: 0) {
+            actions
+        }.disabled(s.busy).interactiveDismissDisabled(s.busy).task {
+            generation = s.epoch
+            baseline = original?.input ?? (seed?.recovered == true ? nil : (seed ?? quick).input)
+            let draft = s.draft(key, as: TaskInput.self)
+            input = seed?.input ?? draft ?? original?.input ?? quick.input
+            if let original {
+                input.project_id = original.project_id
+                if input.in_progress == nil { input.in_progress = original.status == .progress }
             }
-        }.task {
-            input =
-                s.draft(key, as: TaskInput.self) ?? original?.input
-                ?? .init(
-                    completed: false, labels: [], notes: "", priority: 0, project_id: s.project?.id,
-                    recurrence: "none", scheduled_on: s.captureDay, title: "")
+            let status = input.status
+            input.status = status
+            initial = input
             labelText = input.labels.joined(separator: ", ")
             ready = true
             titleActive = original == nil
@@ -154,20 +213,37 @@ struct TaskEditor: View {
                 let latest = try await s.api.comments(id: t.id)
                 if !Task.isCancelled { comments = latest.items }
             } catch {
-                if !Task.isCancelled { s.handle(error) }
+                if !Task.isCancelled && generation == s.epoch { s.handle(error) }
             }
-        }.onChange(of: input) { if ready { s.saveDraft(key, input == original?.input ? nil : input) } }
-            .confirmationDialog("Delete this task?", isPresented: $confirm) {
-                Button("Delete task", role: .destructive) {
-                    s.perform {
-                        if let t = original {
-                            _ = try await s.api.deleteTask(id: t.id, version: input.version ?? t.version)
-                            s.saveDraft(key, Optional<TaskInput>.none)
-                            s.panel = nil
-                        }
+        }.onChange(of: input) {
+            guard ready, generation == s.epoch else { return }
+            if let initial {
+                self.initial = nil
+                if input == initial { return }
+            }
+            s.saveDraft(key, input == baseline ? nil : input)
+        }
+        .confirmationDialog("Discard this draft?", isPresented: $discard) {
+            Button("Discard", role: .destructive) {
+                ready = false
+                s.saveDraft(key, Optional<TaskInput>.none)
+                s.panel = nil
+            }
+        }
+        .confirmationDialog("Delete this task?", isPresented: $confirm) {
+            Button("Delete task", role: .destructive) {
+                s.perform {
+                    if let t = original {
+                        _ = try await s.api.deleteTask(id: t.id, version: input.version ?? t.version)
+                        guard s.epoch == generation else { return }
+                        s.tasks.removeAll { $0.id == t.id }
+                        ready = false
+                        s.saveDraft(key, Optional<TaskInput>.none)
+                        s.panel = nil
                     }
                 }
             }
+        }
     }
 }
 struct DateField: View {
