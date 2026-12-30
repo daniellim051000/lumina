@@ -170,7 +170,7 @@ struct TaskEditor: View {
                     ForEach(["none", "daily", "weekly", "monthly"], id: \.self) { Text($0.capitalized) }
                 }
             }
-            if let t = original {
+            if let t = original, t.project_id != nil, s.canAccess(t.project_id) {
                 Section("Comments") {
                     ForEach(comments) { c in
                         VStack(alignment: .leading) {
@@ -208,7 +208,10 @@ struct TaskEditor: View {
             ready = true
             titleActive = original == nil
         }.task(id: s.revision) {
-            guard let t = original else { return }
+            guard let t = original, t.project_id != nil, s.canAccess(t.project_id) else {
+                comments = []
+                return
+            }
             do {
                 let latest = try await s.api.comments(id: t.id)
                 if !Task.isCancelled { comments = latest.items }

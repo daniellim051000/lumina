@@ -287,6 +287,13 @@ extension Store {
     func canAccess(_ id: String?) -> Bool {
         id == nil || projects.contains { $0.id == id }
     }
+    func inlineTitle(project: String?) -> String {
+        _ = draftRevision
+        return draft("inline." + (project ?? "personal"), as: String.self) ?? ""
+    }
+    func setInlineTitle(_ title: String, project: String?) {
+        saveDraft("inline." + (project ?? "personal"), title.isEmpty ? nil : title)
+    }
     func reconcileScope() {
         if !canAccess(workspace.scope.id) { workspace.scope = .all }
         if case .member(let id) = workspace.filters.assignment, !members.contains(where: { $0.id == id }) {

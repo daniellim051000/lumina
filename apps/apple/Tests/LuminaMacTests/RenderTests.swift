@@ -195,6 +195,17 @@ import XCTest
         XCTAssertEqual(s.remaining(base.addingTimeInterval(1550)), 0)
         s.focus?.session?.status = "paused"
         XCTAssertEqual(s.remaining(base), 1300)
+        var state = try XCTUnwrap(s.focus)
+        s.apply(state)
+        XCTAssertEqual(s.menuSeconds, 1300)
+        state.session?.status = "active"
+        s.apply(state)
+        let initial = try XCTUnwrap(s.menuSeconds)
+        try await Task.sleep(for: .milliseconds(1250))
+        XCTAssertLessThan(try XCTUnwrap(s.menuSeconds), initial)
+        state.session = nil
+        s.apply(state)
+        XCTAssertNil(s.menuSeconds)
         XCTAssertEqual(extractedCode("https://example.test/#verify=aa%2Bbb"), "aa+bb")
     }
 
@@ -295,6 +306,50 @@ import XCTest
         _ = try await api.purgeJournalPage(id: id, version: page.version)
     }
 
+    private func taskRoundTrip(_ s: Store) async throws {
+        let api = s.api
+        var input = TaskInput.capture("Calendar check \(UUID())", day: s.today)
+        input.due_on = s.tomorrow
+        let original = try await api.addTask(input)
+        let id = original.id
+        var version = original.version
+        func updated() async throws -> PlannerTask {
+            let start = ContinuousClock.now
+            while s.busy && start.duration(to: .now) < .seconds(8) {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            XCTAssertFalse(s.busy)
+            XCTAssertTrue(s.error.isEmpty)
+            let tasks = try await api.listTasks()
+            let task = try XCTUnwrap(tasks.items.first { $0.id == id })
+            XCTAssertEqual(task.version, version + 1)
+            version = task.version
+            return task
+        }
+        do {
+            await s.refresh()
+            XCTAssertTrue(s.visible.contains { $0.id == id })
+            s.move(original, to: .progress)
+            let started = try await updated()
+            XCTAssertEqual(started.status, .progress)
+            s.schedule(started, on: s.tomorrow)
+            let moved = try await updated()
+            XCTAssertEqual(moved.status, .progress)
+            XCTAssertEqual(moved.scheduled_on, input.due_on)
+            XCTAssertEqual(moved.due_on, input.due_on)
+            s.move(moved, to: .done)
+            let completed = try await updated()
+            XCTAssertEqual(completed.status, .done)
+            XCTAssertEqual(completed.in_progress, false)
+            XCTAssertFalse(s.visible.contains { $0.id == id })
+        } catch {
+            _ = try? await api.deleteTask(id: id, version: version)
+            throw error
+        }
+        _ = try await api.deleteTask(id: id, version: version)
+        await s.refresh()
+    }
+
     func testLocalDemo() async throws {
         guard let password = ProcessInfo.processInfo.environment["LUMINA_DEMO_PASSWORD"] else {
             throw XCTSkip("Set LUMINA_DEMO_PASSWORD to run against the seeded development API.")
@@ -347,7 +402,11 @@ import XCTest
             XCTAssertNotNil(s.preset)
             _ = try await service.devices()
             _ = try await service.listInvites()
-            if let first = s.tasks.first { _ = try await service.comments(id: first.id) }
+            let shared = try XCTUnwrap(s.tasks.first { $0.project_id != nil })
+            _ = try await service.comments(id: shared.id)
+            if ProcessInfo.processInfo.environment["LUMINA_TASK_ROUNDTRIP"] == "1" {
+                try await taskRoundTrip(s)
+            }
             s.loading = false
             if let dir = ProcessInfo.processInfo.environment["LUMINA_REVIEW"] {
                 _ = NSApplication.shared

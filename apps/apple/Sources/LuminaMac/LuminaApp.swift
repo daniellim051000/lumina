@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         MenuBarExtra {
             if store.user != nil {
-                TimelineView(.periodic(from: .now, by: 1)) { t in Text(clock(store.remaining(t.date))) }
+                Text(clock(store.menuSeconds ?? store.remaining(.now)))
                 Button(
                     store.live == nil ? "Start focus" : store.live?.status == "paused" ? "Resume" : "Pause"
                 ) {
@@ -141,10 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Divider()
             Button("Quit Lumina") { NSApp.terminate(nil) }
         } label: {
-            if store.live != nil {
-                TimelineView(.periodic(from: .now, by: 1)) { t in
-                    Text(clock(store.remaining(t.date))).monospacedDigit()
-                }
+            if let seconds = store.menuSeconds {
+                Text(clock(seconds)).monospacedDigit()
             } else {
                 Image(systemName: "sun.horizon").accessibilityLabel("Lumina")
             }

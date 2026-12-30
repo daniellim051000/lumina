@@ -132,6 +132,48 @@ struct MoodPicker: View {
     }
 }
 
+private struct InlineTask: View {
+    @Environment(Store.self) var s
+    @FocusState private var focused: Bool
+    let project: String?
+    var body: some View {
+        let destination = s.project?.name ?? "Personal"
+        let title = Binding(
+            get: { s.inlineTitle(project: project) },
+            set: { s.setInlineTitle($0, project: project) })
+        let text = title.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HStack(spacing: 10) {
+            Image(systemName: "plus").foregroundStyle(Color.tone("accent"))
+            TextField("Add a task to \(destination)", text: title)
+                .textFieldStyle(.plain).focused($focused).onSubmit { submit(text) }
+            if !text.isEmpty {
+                Text(destination).font(.caption).lineLimit(1).foregroundStyle(Color.tone("muted"))
+                Button { submit(text) } label: {
+                    Image(systemName: "return")
+                }.buttonStyle(.borderless).accessibilityLabel("Add task").disabled(s.busy)
+            }
+        }
+        .padding(.horizontal, 13).frame(height: 42)
+        .background(Color.tone("surface"), in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.tone(focused ? "accent" : "line")))
+    }
+    private func submit(_ text: String) {
+        guard !text.isEmpty, s.canAccess(project), s.workspace.scope.id == project else { return }
+        let epoch = s.epoch
+        s.perform {
+            let task = try await s.api.addTask(.capture(text, project: project))
+            guard epoch == s.epoch else { return }
+            s.acceptTask(task)
+            if s.inlineTitle(project: project).trimmingCharacters(in: .whitespacesAndNewlines) == text {
+                s.setInlineTitle("", project: project)
+            }
+            if !s.visible.contains(where: { $0.id == task.id }) {
+                s.notice = "Task added outside the current filters."
+            }
+        }
+    }
+}
+
 struct TaskList: View {
     @Environment(Store.self) var s
     let groups: [TaskGroup]
@@ -140,6 +182,9 @@ struct TaskList: View {
     @State private var hovered: String?
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 20) {
+            if !selecting {
+                InlineTask(project: s.workspace.scope.id).id(s.workspace.scope.id)
+            }
             if groups.isEmpty {
                 ContentUnavailableView(
                     "No matching tasks", systemImage: "checklist",

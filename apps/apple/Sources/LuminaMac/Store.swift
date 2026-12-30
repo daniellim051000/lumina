@@ -64,8 +64,11 @@ enum Panel: Identifiable {
     var reminders: [String: Date] = [:]
     var alertsEnabled = false
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var temporarySession = false
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var fallback: Task<Void, Never>?
+    @ObservationIgnored private var menuTicker: Task<Void, Never>?
+    private(set) var menuSeconds: Int?
     @ObservationIgnored private var debounce: Task<Void, Never>?
     @ObservationIgnored private var snapshot: Task<Void, Never>?
     @ObservationIgnored private var refreshAgain = false
@@ -74,6 +77,7 @@ enum Panel: Identifiable {
     private(set) var revision = 0
 
     deinit {
+        menuTicker?.cancel()
         events?.cancel()
         fallback?.cancel()
         debounce?.cancel()
@@ -81,6 +85,7 @@ enum Panel: Identifiable {
     }
 
     func startSync(
+        credentialTimeout: Duration = .seconds(3),
         readCredential: @escaping @Sendable (URL) -> String? = { Credential(base: $0).read() }
     ) {
         guard !started else { return }
@@ -91,8 +96,26 @@ enum Panel: Identifiable {
         }
         let base = api.base
         let generation = epoch
+        // The system keychain may wait on the signing identity of an older build.
+        // A detached security call can't be cancelled. Ignore its result on timeout.
+        let deadline = Task { [weak self] in
+            try? await Task.sleep(for: credentialTimeout)
+            guard let self, !Task.isCancelled, started, epoch == generation,
+                api.base == base, api.token == nil else { return }
+            epoch += 1
+            loading = false
+            #if DEBUG
+                if base.scheme == "http" {
+                    temporarySession = true
+                    notice = "Keychain didn’t respond. Sign in for this local session only."
+                    return
+                }
+            #endif
+            notice = "Session restoration timed out. Sign in again."
+        }
         Task { [weak self] in
             let token = await Task.detached { readCredential(base) }.value
+            deadline.cancel()
             guard let self, started, epoch == generation, api.base == base, api.token == nil else { return }
             if let token {
                 api.token = token  // The API observer starts synchronization.
@@ -171,6 +194,9 @@ enum Panel: Identifiable {
 
     private func stopSession() {
         epoch += 1
+        menuTicker?.cancel()
+        menuTicker = nil
+        menuSeconds = nil
         events?.cancel()
         fallback?.cancel()
         debounce?.cancel()
@@ -218,6 +244,22 @@ enum Panel: Identifiable {
     func apply(_ state: Focus) {
         if let stamp = instant(state.server_time) { clockOffset = stamp.timeIntervalSinceNow }
         focus = state
+        // A TimelineView inside MenuBarExtra can repeatedly invalidate the AppKit
+        // status item even when a paused timer's label never changes.
+        menuTicker?.cancel()
+        menuTicker = nil
+        menuSeconds = live == nil ? nil : remaining(.now)
+        if live?.status == "active" {
+            menuTicker = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled, let self, live?.status == "active" else { return }
+                    let seconds = remaining(.now)
+                    if menuSeconds != seconds { menuSeconds = seconds }
+                    if seconds <= 0 { return }
+                }
+            }
+        }
         if let live {
             focusKind = live.kind
             focusTask = live.task_id
@@ -233,7 +275,9 @@ enum Panel: Identifiable {
         guard let token = login.bearer else { throw ServiceErrorLocal("Missing device credential.") }
         let base = api.base
         do {
-            try await Task.detached { try Credential(base: base).save(token) }.value
+            if !temporarySession {
+                try await Task.detached { try Credential(base: base).save(token) }.value
+            }
         } catch {
             var failed = api
             failed.token = token
@@ -254,7 +298,7 @@ enum Panel: Identifiable {
         if initial && !profile.onboarded { panel = .account }
     }
     func clear() {
-        Credential(base: api.base).clear()
+        if !temporarySession { Credential(base: api.base).clear() }
         if !started {
             stopSession()
             resetWorkspace()

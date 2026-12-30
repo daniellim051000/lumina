@@ -144,8 +144,15 @@ import XCTest
         XCTAssertEqual(s.recoverable.first { $0.key == "quick.Upcoming" }?.input.scheduled_on, s.tomorrow)
         XCTAssertEqual(s.recoverable.first { $0.key == "quick.studio" }?.input.project_id, "studio")
         XCTAssertNil(s.recoverable.first { $0.key == "quick.Inbox" }?.input.scheduled_on)
+        s.setInlineTitle("Call the doctor", project: nil)
+        XCTAssertEqual(s.inlineTitle(project: "studio"), "")
+        s.setInlineTitle("Send the outline", project: "studio")
+        XCTAssertEqual(s.inlineTitle(project: nil), "Call the doctor")
+        s.setInlineTitle("", project: nil)
+        XCTAssertEqual(s.inlineTitle(project: "studio"), "Send the outline")
         s.user?.id = "other-" + id
         XCTAssertTrue(s.recoverable.isEmpty)
+        XCTAssertEqual(s.inlineTitle(project: "studio"), "")
         s.workspace.layout = .board
         s.workspace.search = "field"
         s.showProject(

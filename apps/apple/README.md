@@ -14,6 +14,8 @@ xcodebuild -project Lumina.xcodeproj -scheme Lumina -configuration Release \
 
 Open `Lumina.xcodeproj` for a native application bundle with the app icon, sandbox, notification permission and `lumina://` URL handling. The SwiftPM executable displays in-app alerts. Both builds store device bearer credentials in Keychain, scoped to the API URL.
 
+If a rebuilt local Debug app cannot restore a Keychain session within three seconds, it offers a temporary sign-in and keeps that session in memory. Signed Release builds continue to require Keychain for sign-in. Late restoration results are ignored.
+
 ## Using the app
 
 Use ⌘1 for Tasks, ⌘2 for Focus, ⌘3 for Journal and ⌘4 for Insights. ⌘, opens preferences. In Tasks, ⌘F focuses search and ⌥⌘N creates a task in the selected project. Global quick capture (⌘N) always starts personal and unscheduled. Use ⌘Return to save.
@@ -28,7 +30,7 @@ The app listens for authenticated refresh events on `/events` and reloads open c
 
 `LuminaCore` contains the generated Codable models and URLSession service. Run `python3 Tools/generate.py` after contract changes. The script reads `../../contracts/openapi.json`. The two resource files in `Sources/LuminaMac/Resources` are copies of the shared design sources. The application icon uses the same SVG mark.
 
-`swift test` runs the isolated tests. The optional development test opens and closes a temporary demo device session. To include that test and render review images with zsh, start the seeded service and run the following commands. The first line reads the demo password silently.
+`swift test` runs the isolated tests. The optional development test opens and closes a temporary demo device session. Set `LUMINA_TASK_ROUNDTRIP=1` on a disposable local database to create, reschedule, complete and delete a test task. To include the demo test and render review images with zsh, start the seeded service and run the following commands. The first line reads the demo password silently.
 
 ```sh
 read -rs LUMINA_DEMO_PASSWORD

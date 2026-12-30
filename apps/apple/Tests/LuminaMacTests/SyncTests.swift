@@ -180,6 +180,20 @@ private final class TestTransport: URLProtocol {
         s.stopSync()
     }
 
+    func testStalledKeychainReturnsToSignInAndIgnoresLateCredential() async throws {
+        let s = Store()
+        s.startSync(credentialTimeout: .milliseconds(20)) { _ in
+            Thread.sleep(forTimeInterval: 0.2)
+            return "stale"
+        }
+        defer { s.stopSync() }
+        try await waitFor { !s.loading }
+        XCTAssertFalse(s.notice.isEmpty)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertNil(s.api.token)
+        XCTAssertNil(s.user)
+    }
+
     func testEventsDebounceReconnectAndCancel() async throws {
         let s = Store()
         s.api = service(59165)
