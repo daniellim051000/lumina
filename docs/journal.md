@@ -8,7 +8,7 @@ Each private entry is an editable page. You can create multiple pages per day an
 
 1. Open **Journal** and choose **New** or the compose icon. For a starting point, try **Templates** → **Morning intentions**.
 2. Give the page a title. Type `##` followed by a space for a heading, or type `/` to browse blocks. Use the arrow keys and Return to pick a command. Escape dismisses it.
-3. Select a passage for the formatting toolbar. Drag a block by its handle, or use the handle's menu to change its type. A checkbox stays inside the journal until you explicitly copy its text into your personal Inbox.
+3. Select a passage for the formatting toolbar. Drag a block by its handle, or use the handle's menu to change its type. A checkbox stays inside the journal. Choose **Create task** to copy its text to an independent personal task in [Tasks](tasks.md).
 4. Type `[[` and choose another entry to link it. The destination shows its incoming links. Back and Forward return to a previous writing position when that block still exists. Use ⌘[ and ⌘] on Mac, or Ctrl+[ and Ctrl+] on Windows and Linux.
 5. Use the page menu for layout, history and export. Pick Markdown for readable text or ZIP to include uploaded images. Columns export in reading order. Markdown does not preserve all page styling.
 
@@ -43,6 +43,6 @@ All routes below are relative to /api/v1/journal. Use existing session and X-Lum
 
 ## Shared interaction rules
 
-Use the existing Lumina app sidebar and a collapsible, resizable journal timeline with favorites, search, templates and trash. The writing canvas is the main view. Hide optional controls until hover or keyboard focus, use a selection toolbar and provide a distraction-free mode. New entries and checkboxes are private. The explicit Create task in Inbox action copies only checkbox text into an independent personal task.
+Use the existing Lumina app sidebar and a collapsible, resizable journal timeline with favorites, search, templates and trash. The writing canvas is the main view. Hide optional controls until hover or keyboard focus, use a selection toolbar and provide a distraction-free mode. New entries and checkboxes are private. **Create task** always creates an unscheduled personal task, even when Tasks is filtered to a shared project.
 
 Support slash commands, recent choices, fuzzy search, Arrow keys, Enter and Escape. Convert #, ##, ###, -, +, *, 1., > (toggle), double quote (quote), [] and - [ ] (todo), triple backtick (code) and --- (divider). Convert bold, italic, strike and inline code markers in place. Double opening brackets open a page picker. Support selection across blocks, drag, keyboard reorder, nesting, split/merge, move to another page, transform, undo and redo. Suspend shortcut handling during IME composition.
